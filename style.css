@@ -127,3 +127,8 @@ body {
     }
 }
 
+/* Official Fluidein brand lockup */
+.brand{display:inline-flex;align-items:center;flex-shrink:0;line-height:1}
+.brand .fluidein-logo{display:block;width:clamp(184px,19vw,248px);height:auto;max-width:100%}
+.brand:hover{text-decoration:none}
+@media(max-width:720px){.brand .fluidein-logo{width:190px}}
