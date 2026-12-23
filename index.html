@@ -6,7 +6,72 @@
 <meta property="og:site_name" content="Fluidein">
 <meta name="twitter:card" content="summary">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Fluidein | Fluid Mechanics, Scientific Computing & Marine Technology","url":"https://fluidein.com/","description":"Independent scientific computing, fluid mechanics education, marine simulation and physics-informed marine autonomy research.","isPartOf":{"@type":"WebSite","name":"Fluidein","url":"https://fluidein.com/"},"about":{"@type":"Organization","name":"Fluidein","description":"Independent scientific computing, fluid mechanics education, marine simulation and physics-informed marine autonomy research.","url":"https://fluidein.com/"}}</script>
-</head><body><canvas id="ocean" aria-hidden="true"></canvas><video id="film" autoplay muted loop playsinline preload="auto" aria-hidden="true"><source src="./assets/ocean.mp4" type="video/mp4"></video><div class="shade"></div><header><a class="brand" href="#home" aria-label="Fluidein home"><img class="fluidein-logo" src="./assets/fluidein-logo-dark.svg" width="192" height="32" style="display:block;width:clamp(144px,12vw,192px);height:auto;max-width:100%" alt="Fluidein"></a>
+<style>
+#brand-intro {
+  position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+  border:0;margin:0;padding:0;overflow:hidden;background:#0a0b0f;
+  opacity:1;transition:opacity .8s ease-in-out;
+}
+#brand-intro::backdrop {background:transparent}
+#brand-intro video {display:block;width:100%;height:100%;object-fit:contain}
+#brand-intro button {
+  position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));
+  width:auto;height:44px;padding:0 16px;background:#090b1099;color:#fff;
+  border:1px solid #ffffff50;border-radius:24px;cursor:pointer;font:14px Arial,sans-serif;
+}
+#brand-intro button:hover {border-color:white}
+#brand-intro.leaving {opacity:0}
+html:has(#brand-intro[open]) {overflow:hidden}
+body:has(#brand-intro[open]:not(.leaving)) .stage.enter {animation-play-state:paused}
+</style>
+</head><body>
+<dialog id="brand-intro" aria-label="Fluidein introduction">
+  <video muted playsinline preload="auto" aria-hidden="true"></video>
+  <button type="button">Skip intro</button>
+</dialog>
+<script>
+(() => {
+  const overlay = document.getElementById('brand-intro');
+  const video = overlay.querySelector('video');
+  if (!overlay.showModal || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    overlay.remove();
+    return;
+  }
+  let deadline;
+  function finish() {
+    if (overlay.classList.contains('leaving')) return;
+    clearTimeout(deadline);
+    video.pause();
+    overlay.classList.add('leaving');
+    function removeIntro() {
+      if (!overlay.isConnected) return;
+      overlay.close();
+      overlay.remove();
+      video.removeAttribute('src');
+      video.load();
+    }
+    overlay.addEventListener('transitionend', event => {
+      if (event.target === overlay && event.propertyName === 'opacity') removeIntro();
+    });
+    setTimeout(removeIntro, 1100);
+  }
+  overlay.querySelector('button').onclick = finish;
+  overlay.oncancel = event => { event.preventDefault(); finish(); };
+  video.onended = video.onerror = finish;
+  // Allow a slow start, but don't block the homepage on a stalled stream.
+  function watchPlayback() {
+    clearTimeout(deadline);
+    deadline = setTimeout(finish, 5000);
+  }
+  overlay.showModal();
+  video.muted = true;
+  video.src = './assets/fluidein-intro.mp4';
+  watchPlayback();
+  video.ontimeupdate = () => { if (!video.paused) watchPlayback(); };
+  video.play().catch(finish);
+})();
+</script>
+<canvas id="ocean" aria-hidden="true"></canvas><video id="film" autoplay muted loop playsinline preload="auto" aria-hidden="true"><source src="./assets/ocean.mp4" type="video/mp4"></video><div class="shade"></div><header><a class="brand" href="#home" aria-label="Fluidein home"><img class="fluidein-logo" src="./assets/fluidein-logo-dark.svg" width="192" height="32" style="display:block;width:clamp(144px,12vw,192px);height:auto;max-width:100%" alt="Fluidein"></a>
 <nav aria-label="Main navigation">
     <a href="#home">Home</a>
 
