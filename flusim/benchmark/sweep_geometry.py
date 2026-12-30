@@ -6,7 +6,7 @@ import re
 import struct
 from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
 
-from foamcase import geometry, require, scalar, unique, vector, write, write_flow, write_mesh
+from foamcase import environment, geometry, require, scalar, unique, vector, write, write_flow, write_mesh
 
 
 FIELDS = ('speed', 'alphaDeg', 'betaDeg', 'rudderDeg', 'elevatorDeg', 'aileronDeg', 'rpm')
@@ -134,12 +134,12 @@ def read_sweep(path):
         require(job.get('autoRefine', False) is False, 'Use separate standard and fine sweeps for mesh comparison')
         require(type(sweep) is dict and sweep.get('schema') == 'flusim.foam.sweep.v1',
                 'Invalid sweep manifest')
-        if job.get('environment') is not None:
-            from foamcase import environment
-            environment(job)
         for key, a, b in (('length', .49999, 6.00001), ('diameter', .07999, 1.00001),
                           ('rho', 800, 1300), ('nu', 1e-7, 2e-5), ('area', .001, 1)):
             require(num(job.get(key), a, b), 'Invalid '+key)
+        # Omission means a manual fluid. An explicit null is malformed and must
+        # fail here, before any point directories or solver inputs are created.
+        environment(job)
         length, d = job['length'], job['diameter']
         blobs = {'hull':archive.read('hull.stl')}
         require(job.get('stlSha256') == digest(blobs['hull']), 'Hull SHA-256 mismatch')

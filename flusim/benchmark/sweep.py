@@ -15,11 +15,93 @@ from zipfile import BadZipFile
 
 import run
 from foamcase import require
-from sweep_geometry import digest, prepare, read_sweep, transpose, transform, MAX_ROWS
+from sweep_geometry import (digest, prepare as prepare_geometry, read_sweep, transpose, transform,
+                            MAX_ROWS, HINGES, cross, dot)
 
 
 DEFAULT_MOMENTUM = 'bounded Gauss linearUpwind grad(U)'
 UPWIND_MOMENTUM = 'bounded Gauss upwind'
+STEADY_REL = .02
+STEADY_ABS = {'forceN':.002, 'momentNm':.0002}  # N and N m, engineering defaults
+
+
+def steady_issues(name, loads):
+    """Test each FLU component against its own mean, including near zero."""
+    failures = []
+    for field, atol in STEADY_ABS.items():
+        values, spans = loads.get(field), loads.get(field+'Span')
+        require(all(type(x) in (list,tuple) and len(x)==3 and
+                    all(type(v) in (float,int) and math.isfinite(v) for v in x) for x in (values,spans))
+                and min(spans)>=0, 'Missing or invalid component history on '+name)
+        for axis, value, span in zip('xyz',values,spans):
+            cap = atol+STEADY_REL*abs(value)
+            if span > cap:
+                failures.append(f'{name} {field}.{axis} span {span:.6g} exceeds {cap:.6g}')
+    return failures
+
+
+def hinge_loads(loads, pivot, axis):
+    """Project the moment about a hinge line in the same body frame as the loads."""
+    k = tuple(v/math.hypot(*axis) for v in axis)
+    def torque(f,m):
+        offset = cross(pivot,f)
+        return dot(k,tuple(moment-shift for moment,shift in zip(m,offset)))
+    return dict(hingeMomentNm=torque(loads['forceN'],loads['momentNm']),
+                pressureHingeMomentNm=torque(loads['pressureForceN'],loads['pressureMomentNm']),
+                viscousHingeMomentNm=torque(loads['viscousForceN'],loads['viscousMomentNm']))
+
+
+def prepare(case, job, study, blobs, geom, row, mode, steps):
+    """Retain the aggregate monitor and instrument every solid separately."""
+    meta = prepare_geometry(case, job, study, blobs, geom, row, mode, steps)
+    path = case/'system/controlDict'
+    text = path.read_text()
+    first = text.index('    hullForces')
+    last = text.index('    }', first)+5
+    stanza = text[first:last]
+    patches = 'patches ('+' '.join(meta['patches'])+');'
+    require(stanza.count(patches)==1, 'Unexpected aggregate load monitor template')
+    monitors = {p:'loads_'+p for p in meta['patches']}
+    extra = ''.join('\n'+stanza.replace('hullForces',name).replace(patches,'patches ('+p+');')
+                    for p,name in monitors.items())
+    path.write_bytes((text[:last]+extra+text[last:]).encode('ascii'))
+    meta['loadMonitors'] = monitors
+    meta['hinges'] = {'part_'+p['name']:{'pivot':p['pivot'],'axis':p['axis']}
+                      for p in study.get('parts',[]) if p['name'] in HINGES}
+    return meta
+
+
+def solid_loads(folder, steps, back):
+    """Return total, pressure and viscous loads in FLU about the common origin."""
+    loads = {}
+    for file, suffix in [('force.dat','ForceN'),('moment.dat','MomentNm')]:
+        (total, pressure, viscous), rows = run.load_vectors(run.monitor(folder,file),steps)
+        key = suffix[0].lower()+suffix[1:]
+        loads[key] = transform(back,total)
+        loads['pressure'+suffix] = transform(back,pressure)
+        loads['viscous'+suffix] = transform(back,viscous)
+        history = [transform(back,r[:3]) for r in rows]
+        loads[key+'Span'] = [max(arr)-min(arr) for arr in zip(*history)]
+    return loads
+
+
+def read_patch_loads(post, steps, meta, back, total):
+    names = meta.get('loadMonitors')
+    if not names:
+        # v1.1 cases recorded the combined wall only.
+        return {}
+    require(names=={p:'loads_'+p for p in meta['patches']}, 'Invalid patch monitor map')
+    loads = {p:solid_loads(post/name,steps,back) for p,name in names.items()}
+    for key,expected in total.items():
+        if key.endswith('Span'):
+            continue
+        for i,ref in enumerate(expected):
+            components = [value[key][i] for value in loads.values()]
+            require(abs(math.fsum(components)-ref)<=1e-5*max(1,math.fsum(map(abs,components))),
+                    'Patch sum mismatch for '+key+' axis '+str(i))
+    for name,geometry in meta.get('hinges',{}).items():
+        loads[name].update(hinge_loads(loads[name],**geometry))
+    return loads
 
 
 def save(path, data):
@@ -93,6 +175,7 @@ def check_wall(post, steps, names):
             continue
         require(len(fields) == 5, 'Malformed final yPlus record')
         name = fields[1]
+        require(name not in stats, 'Duplicate y+ record for '+name)
         low, high, mean = map(float, fields[2:])
         require(0 <= low <= mean <= high < 1e8 and mean > 0, 'Invalid wall statistics for '+name)
         stats[name] = {'min':low, 'max':high, 'mean':mean}
@@ -110,7 +193,7 @@ def analyse(case, job, row, meta, mesh, log, steps, version):
     post = case/'postProcessing'
     files = post/'hullForces'
     (fw, pressure, viscous), forces = run.load_vectors(run.monitor(files,'force.dat'), steps)
-    (mw, _, _), moments = run.load_vectors(run.monitor(files,'moment.dat'), steps)
+    (mw, mp, mv), moments = run.load_vectors(run.monitor(files,'moment.dat'), steps)
     size = math.hypot(*fw)
     require(size > 0 and (fw[0] < 0 or row['rpm'] > 0), 'Missing load or unpowered negative resistance')
     relative_f = spread(forces)/size
@@ -156,8 +239,22 @@ def analyse(case, job, row, meta, mesh, log, steps, version):
     f, fp, fv = (transform(back, a) for a in (fw, pressure, viscous))
     require(all(abs(p+v-total) <= 1e-5*max(1,abs(total)) for p,v,total in zip(fp,fv,f)),
             'Pressure and viscous components differ from the combined force')
-    return {**row, 'forceN':f, 'momentNm':transform(back, mw),
-            'pressureForceN':fp, 'viscousForceN':fv,
+    total = dict(forceN=f,momentNm=transform(back,mw),pressureForceN=fp,viscousForceN=fv,
+                 pressureMomentNm=transform(back,mp),viscousMomentNm=transform(back,mv))
+    patch_loads = read_patch_loads(post,steps,meta,back,total)
+    for field,history in [('forceN',forces),('momentNm',moments)]:
+        converted = [transform(back,vector[:3]) for vector in history]
+        total[field+'Span'] = [max(v)-min(v) for v in zip(*converted)]
+    issues = steady_issues('combined',total)
+    for name,loads in patch_loads.items():
+        issues.extend(steady_issues(name,loads))
+    require(not issues, 'Unsettled component loads. '+' | '.join(issues))
+    quality['componentSpanLimits'] = dict(relative=STEADY_REL,absolute=STEADY_ABS)
+    quality['wallWarnings'] = [f"{p} has mean y+ {s['mean']:.2f} outside 30–300"
+                               for p,s in walls.items() if not 30<=s['mean']<=300]
+    for warning in quality['wallWarnings']:
+        print('Wall model warning. '+warning)
+    return {**row, **total, 'patchLoads':patch_loads,
             'propellerThrustN':thrust, 'iterations':steps, 'quality':quality, 'mesh':mesh,
             **({'advanceRatio':disk['advanceRatio'], 'effectiveKt':disk['effectiveKt']} if disk else {})}
 

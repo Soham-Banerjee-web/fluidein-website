@@ -397,6 +397,20 @@ def run(args):
 
     def record(status):
         audit['status'] = status
+        audit['strictRequested'] = strict
+        audit['pairPassed'] = refinement.get('converged')
+        audit['uncertaintyPassed'] = (all(v['pass'] for v in refinement['dragGCI'])
+            if refinement.get('dragGCI') else None)
+        audit['failuresBySpeed'] = []
+        if levels:
+            for idx, row in enumerate(levels[-1].get('bySpeed', [])):
+                issues = [key for key,limit in LIMITS.items() if row[key]>limit]
+                if strict and refinement.get('dragGCI'):
+                    estimate=refinement['dragGCI'][idx]
+                    if estimate['fineGCI'] is None:issues.append('unresolvedDragOrder')
+                    elif not estimate['pass']:issues.append('dragGCI')
+                if issues:
+                    audit['failuresBySpeed'].append({'speed': row['speed'],'checks':issues})
         tmp = root/'refinement.tmp'
         dump(tmp, audit)
         tmp.replace(root/'refinement.json')
@@ -424,7 +438,7 @@ def run(args):
                 record('rejected')
                 if not retry:
                     if auto:
-                        raise ValueError(f'{error}. Insufficient grids left for two consecutive '
+                        raise ValueError(f"{error}. Insufficient grids left for {'three' if strict else 'two'} consecutive "
                                          'successful levels. See refinement.json') from error
                     raise
                 print(f'Rejected {mode}: {error}. Retrying on {plan[index+1]} grid.', flush=True)
@@ -446,7 +460,8 @@ def run(args):
             if args.axis_fit and len(levels)>=3:
                 refinement['dragGCI']=axis.drag_gci(levels[-3:])
                 record('level-complete')
-            if refinement['converged'] and (not strict or (len(levels)>=3 and all(v['pass'] for v in refinement['dragGCI']))):
+            # A passing first triplet can reverse on the confirmation grid.
+            if refinement['converged'] and (not strict or (index==len(plan)-1 and len(levels)>=3 and all(v['pass'] for v in refinement['dragGCI']))):
                 break
             previous = runs
         if args.prepare:

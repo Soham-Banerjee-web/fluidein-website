@@ -345,6 +345,20 @@ mergePatchPairs ();
     wake = max(2, level-1)
     half = 1.15*diameter
     limit = {'pilot': 450000 if assembly else 100000, 'standard': 1500000, 'fine': 3000000, 'finer': 4500000}[mode]
+    # Shape-independent first-cell estimate for an SST wall-function mesh.
+    # Limit growth across adjacent faces and record the geometry cap separately.
+    if assembly:
+        design=max(job['speeds'])
+        re=design*length/job['nu']
+        cf=.075/max(1.,math.log10(re)-2)**2
+        ustar=design*math.sqrt(.5*cf)
+        fin_spacing=length/(resolution*2**(level+2))
+        first=min(.31*fin_spacing,2*36*job['nu']/ustar)
+        expansion='1.12'
+        layer_def='firstLayerThickness '+scalar(first)+';'
+        min_layer=scalar(.35*first)
+    else:
+        expansion,layer_def,min_layer='1.2','finalLayerThickness 0.35;','0.1'
     write(case/'system/snappyHexMeshDict', f"""
 castellatedMesh true;
 snap true;
@@ -395,11 +409,11 @@ snapControls
 }}
 addLayersControls
 {{
-    relativeSizes true;
+    relativeSizes {'false' if assembly else 'true'};
     layers {{ hull {{ nSurfaceLayers 3; }} }}
-    expansionRatio 1.2;
-    finalLayerThickness 0.35;
-    minThickness 0.1;
+    expansionRatio {expansion};
+    {layer_def}
+    minThickness {min_layer};
     nGrow 0;
     featureAngle 60;
     nRelaxIter 5;
@@ -415,8 +429,8 @@ addLayersControls
 meshQualityControls
 {{
     maxNonOrtho 65;
-    maxBoundarySkewness 20;
-    maxInternalSkewness 4;
+    maxBoundarySkewness {3.4 if assembly else 20};
+    maxInternalSkewness {3.5 if assembly else 4};
     maxConcave 80;
     minVol {scalar(1e-15*length**3)};
     minTetQuality 1e-15;
@@ -433,6 +447,8 @@ mergeTolerance 1e-6;
 """)
     return {'resolution': mode, 'surfaceLevel': level, 'wakeLevel': wake,
             'baseCells': 144*resolution**3, 'cellLimit': limit,
+            **({'layerPlan':dict(speed=design,Re=re,frictionVelocity=ustar,targetYPlus=36,
+                 thickness=first,estimatedYPlus=first*ustar/(2*job['nu']),geometryLimit=.31*fin_spacing)} if assembly else {}),
             'targetSurfaceCell': length/(resolution*2**level)}
 
 
