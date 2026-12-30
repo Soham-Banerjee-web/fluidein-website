@@ -9,6 +9,7 @@ if sys.argv[1]=='make':
   axis.prepare(case,j,g,v,steps)
   mesh=axis.mesh(case,j,axis.fit(b,j),m)
   print(mesh)
+  (case/'hull.stl').write_bytes(b)
   (case/'meta.json').write_text(json.dumps(mesh))
 else:
   mesh=json.loads((case/'meta.json').read_text())

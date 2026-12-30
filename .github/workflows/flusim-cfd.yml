@@ -12,10 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         grid: [pilot,standard,fine]
-        speed: [1.5]
+        speed: [0.5,1,1.5,2,2.5]
     env:
       SPEED: ${{ matrix.speed }}
-      STEPS: 1500
+      STEPS: 1900
       GRID: ${{ matrix.grid }}
     steps:
       - uses: actions/checkout@v6
@@ -34,6 +34,9 @@ jobs:
             set -e
             command -v simpleFoam
             cd wedge
+            surfaceCheck -checkSelfIntersection hull.stl > log.surfaceCheck 2>&1
+            grep -q "Surface is closed" log.surfaceCheck
+            grep -q "Surface is not self-intersecting" log.surfaceCheck
             checkMesh > log.checkMesh 2>&1
             tail -32 log.checkMesh
             grep -q "Mesh OK" log.checkMesh
@@ -57,4 +60,5 @@ jobs:
             flusim/benchmark/**/log.*
             flusim/benchmark/**/postProcessing/
             flusim/benchmark/**/boundary
+            flusim/benchmark/wedge/*/U
             flusim/benchmark/**/*.json

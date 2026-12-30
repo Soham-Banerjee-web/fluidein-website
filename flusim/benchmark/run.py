@@ -70,7 +70,20 @@ def check_mesh(output, boundary):
     return {'cells': cells, 'maxNonOrtho': ortho, 'maxSkew': skew, 'hullFaces': faces}
 
 
-def solver_quality(log, steps, version='2606'):
+def swirl_ratio(case, steps, speed):
+    """Bound actual forbidden velocity, including cells away from probes."""
+    raw=(case/str(steps)/'U').read_text()
+    match=re.search(r'internalField\s+nonuniform\s+List<vector>\s+(\d+)\s*\((.*?)\)\s*;', raw, re.S)
+    require(match, 'Expected the final ASCII internal velocity field for the wedge')
+    vals=re.findall(r'\(\s*('+NUM+r')\s+('+NUM+r')\s+('+NUM+r')\s*\)',match[2])
+    require(len(vals)==int(match[1])>0,'Incomplete velocity field')
+    ratio=max(abs(float(row[2])) for row in vals)/speed
+    print('Peak cell swirl / inlet speed:',ratio)
+    require(ratio <= 1e-7, 'Non-negligible swirl on an axisymmetric zero-swirl case')
+    return ratio
+
+
+def solver_quality(log, steps, version='2606', swirl=None):
     require(version in VERSIONS and re.search(
             r'(?:OPENFOAM\s*=\s*|OpenFOAM-|Version\s*:\s*)v?'+version+r'\b', log, re.I),
             'Could not confirm the active OpenFOAM.com version in solver banner')
@@ -89,7 +102,10 @@ def solver_quality(log, steps, version='2606'):
             # First pressure solve per SIMPLE iteration, before any corrections.
             value = read_number(record, r'Solving for '+field+r',\s*Initial residual\s*=\s*('+NUM+')',
                                 field+' initial residual')
-            require(0 <= value <= (.001 if field == 'p' else .0001),
+            # Zero-swirl wedge has only two physical momentum equations.
+            # Preserve Uz's raw residual and use an absolute whole-field test for this zero mode.
+            constrained = field == 'Uz' and swirl is not None and 0 <= swirl <= 1e-7
+            require(0 <= value and (constrained or value <= (.001 if field == 'p' else .0001)),
                     f'{field} initial residual {value:g} too high. Try --iterations 1600 or --fine')
             peak[field] = max(peak.get(field, 0), value)
         local = read_number(record, r'continuity errors\s*:\s*sum local\s*=\s*('+NUM+')',
@@ -160,7 +176,10 @@ def wall_units(post, steps):
 
 
 def analyse(case, job, geom, speed, steps, log, version='2606', wedge=False):
-    quality = solver_quality(log, steps, version)
+    swirl = swirl_ratio(case,steps,speed) if wedge else None
+    quality = solver_quality(log, steps, version,swirl)
+    if wedge:
+        quality.update(maxCellSwirlFraction=swirl,swirlLimit=1e-7)
     post = case/'postProcessing'
     forces = post/'hullForces'
     (force, pressure, viscous), history = load_vectors(monitor(forces, 'force.dat'), steps)
@@ -289,6 +308,8 @@ def solve_level(root, job, geom, blob, mode, version, args):
     runs, rejected = [], []
     for case, speed in flows:
         shutil.copytree(mesh_dir, case/'constant/polyMesh')
+        if shape:
+            launch(case,'potentialFoam','-initialiseUBCs','-noFunctionObjects')
         log = launch(case, 'simpleFoam')
         try:
             result = analyse(case, job, geom, speed, steps, log, version, bool(shape))
@@ -322,7 +343,7 @@ def run(args):
     version = os.environ.get('WM_PROJECT_VERSION', '').lstrip('v')
     if not args.prepare:
         require(version in VERSIONS, 'Source the OpenFOAM.com v2606 or v2412 etc/bashrc in this shell first')
-        for program in ('surfaceCheck', 'blockMesh', 'snappyHexMesh', 'checkMesh', 'simpleFoam'):
+        for program in ('surfaceCheck', 'checkMesh', 'simpleFoam') + (('potentialFoam',) if args.axis_fit else ('blockMesh','snappyHexMesh')):
             require(shutil.which(program), 'Not on PATH: '+program)
         require(not re.search(r'[\s"\'();$]', str(root)), 'Use a simple Linux path such as --out ~/foam-run1')
     auto = getattr(args, 'auto_refine', False) or job.get('autoRefine', False)
