@@ -1,39 +1,52 @@
+"""Audit archived v2606 data from the three independently run mesh levels."""
+import sys,json,hashlib,base64,gzip
 from pathlib import Path
-import base64,gzip,json,statistics
-for md in Path('.').glob('*/meta.json'):
- p=md.parent
- meta=json.loads(md.read_text())
- for f in p.glob('speed-*/postProcessing/*/*/*'):
-  if f.is_file():
-   lines=[s for s in f.read_text().splitlines() if s.strip() and not s.startswith('#')]
-   print(f,len(lines),str(lines[-1:])[:185])
- def asrows(f):
-  return [[float(x) for x in s.replace('(',' ').replace(')',' ').split()] for s in f.read_text().splitlines() if s.strip() and not s.strip().startswith('#')][-30:]
- data={}
- for f in p.glob('speed-*/postProcessing/*/*/*'):
-  if not f.is_file():continue
-  if f.name=='yPlus.dat':continue
-  rows=asrows(f)
-  if not rows:continue
-  data[str(f)]={'mean':[statistics.mean(c) for c in zip(*rows)],'span':[max(c)-min(c) for c in zip(*rows)]}
- for f in p.glob('*/log.*'):
-  t=f.read_text()
-  if 'simpleFoam' in f.name:t=t[:1300]+'\nTime = '+'\nTime = '.join(t.split('\nTime = ')[-10:])
-  data[str(f)]=t[-28000:] if f.name=='log.simpleFoam' else t[-9800:]
- for f in p.glob('mesh/constant/polyMesh/boundary'):data[str(f)]=f.read_text()
- data[str(md)]=meta
- for f in p.glob('speed-*/postProcessing/wall/*/yPlus.dat'):data[str(f)]=f.read_text()
- b=base64.b64encode(gzip.compress(json.dumps(data).encode())).decode()
- for i in range(0,len(b),1400):print('CFD09:'+b[i:i+1400])
- import run
- job=meta['job']
- m=p/'mesh'
- meta['mesh'].update(run.check_mesh((m/'log.checkMesh').read_text(),(m/'constant/polyMesh/boundary').read_text()))
- for i,speed in enumerate(job['speeds']):
-  d=p/('speed-%d'%i)
-  a=run.analyse(d,job,meta['geometry'],speed,meta['steps'],(d/'log.simpleFoam').read_text())
-  print(a['speed'],a['cd'],a['dragN'])
-  data['accepted-'+str(i)]=a
- data['mesh']=meta['mesh']
- b=base64.b64encode(gzip.compress(json.dumps({k:v for k,v in data.items() if k.startswith('accepted-') or k=='mesh'}).encode())).decode()
- for i in range(0,len(b),1400):print('PASS09:'+b[i:i+1400])
+from run import check_mesh, analyse, read_case, RegridRequired, monitor, compare, LIMITS
+
+job,stl,geom=read_case(Path('case.zip'))
+out={'archiveSha256':hashlib.sha256(Path('case.zip').read_bytes()).hexdigest(),'stlSha256':job['stlSha256'],
+     'image':'opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb',
+     'method':'Reprocess complete archived OpenFOAM logs and ASCII monitor files. Include axial force histories for the final 30 iterations and a diagnostic snapshot for each speed.',
+     'levels':{}}
+accepted={}
+for label,run,jobno in [('pilot',52724047464,163176724501),('standard',52724047464,163176725181),('fine',52724637619,163178742413)]:
+    root=Path(label)
+    meta=json.loads((root/'meta.json').read_text())
+    assert meta['job']==job and meta['geometry']==geom and meta['steps']==800
+    files={p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob('*')) if p.is_file()}
+    surface=(root/'mesh/log.surfaceCheck').read_text()
+    assert 'Surface is closed' in surface and 'Surface is not self-intersecting' in surface
+    mesh=meta['mesh']
+    mesh.update(check_mesh((root/'mesh/log.checkMesh').read_text(),(root/'mesh/constant/polyMesh/boundary').read_text()))
+    assert mesh['cells']<=mesh['cellLimit']
+    print(label,mesh)
+    result=out['levels'][label]={'run':run,'job':jobno,'filesSha256':files,'mesh':mesh,'speeds':[]}
+    valid=[]
+    for i,speed in enumerate(job['speeds']):
+        d=root/('speed-%d'%i)
+        raw=(d/'log.simpleFoam').read_text()
+        hx=monitor(d/'postProcessing/hullForces','force.dat').read_text().splitlines()
+        rec={'speed':speed,'iterations':800,'axialForce_N':[float(l.replace('(',' ').split()[1]) for l in hx if l.strip() and not l.startswith('#')][-30:]}
+        rec['solverTail']=[s for s in raw.splitlines() if s.startswith(('Time = ','smoothSolver:','GAMG:','time step continuity','ExecutionTime = ','End'))][-11:]
+        result['speeds'].append(rec)
+        try:
+            r=analyse(d,job,geom,speed,meta['steps'],raw)
+        except RegridRequired as e:
+            assert label=='pilot' and e.kind=='missing_probe'
+            rec['rejected']=str(e)
+            print(label,speed,rec['rejected'])
+            continue
+        assert abs(-sum(rec['axialForce_N'])/30-r['dragN'])<1e-8
+        rec['quality']=r['quality']
+        rec['dragN']=r['dragN']
+        print(label,speed,r['dragN'],r['cd'])
+        valid.append(r)
+    if len(valid)==5:
+        accepted[label]=valid
+assert list(accepted)==['standard','fine']
+changes,details=compare(accepted['standard'],accepted['fine'])
+out['gridTest']={'limits':LIMITS,'maxima':changes,'pass':all(changes[k]<=LIMITS[k] for k in changes),'bySpeed':details}
+print('Grid test',out['gridTest']['pass'],changes)
+b=base64.b64encode(gzip.compress(json.dumps(out).encode())).decode()
+for i in range(0,len(b),1400):print('EVIDENCE:'+b[i:i+1400])
+Path('audit-results.json').write_text(json.dumps(out,indent=2))

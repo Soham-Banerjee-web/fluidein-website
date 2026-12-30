@@ -148,7 +148,8 @@ def probes(job, geom):
     points = [(stern-t*length, 0, 0) for t in (1, .1, .25, .5, .75, 1.5, 2)]
     for t in (-1, -.5, -.25, .25, .5, 1):
         points.extend([(stern-length, t*d, 0), (stern-length, 0, t*d)])
-    points.extend((x*length, y*d, z*d) for x, y, z in job['coupling'].values())
+    layout = {**DEFAULT_COUPLING, **job.get('coupling', {})}
+    points.extend((x*length, y*d, z*d) for x, y, z in layout.values())
     return points
 
 
@@ -266,7 +267,10 @@ relaxationFactors
 """)
 
 
-def write_mesh(case, job, blob, geom, steps, mode):
+def write_mesh(case, job, blob, geom, steps, mode='standard', *, fine=None):
+    # Preserve older standalone callers that pass a boolean fine flag.
+    if fine is not None or type(mode) is bool:
+        mode = 'fine' if (fine if fine is not None else mode) else 'standard'
     controls(case, job, geom, steps, mesh=True)
     stl = case/'constant/triSurface/hull.stl'
     stl.parent.mkdir(parents=True)

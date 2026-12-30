@@ -22,6 +22,14 @@ WINDOW = 30
 NUM = r'[-+0-9.eE]+'
 
 
+class RegridRequired(ValueError):
+    """Only identified grid-dependent failures may advance to another mesh."""
+
+    def __init__(self, kind, message):
+        super().__init__(message)
+        self.kind = kind
+
+
 def launch(case, application, *arguments):
     log = case/('log.'+application)
     print(f'{case.name}  {application}  ->  {log}', flush=True)
@@ -44,7 +52,6 @@ def read_number(text, pattern, label):
 
 
 def check_mesh(output, boundary):
-    require('Mesh OK.' in output and 'Failed ' not in output, 'checkMesh failed. See log.checkMesh')
     regions = read_number(output, r'Number of regions:\s*(\d+)', 'cell regions')
     cells = int(read_number(output, r'^\s*cells:\s*(\d+)', 'cell count'))
     ortho = read_number(output, r'non-orthogonality\s+Max:\s*('+NUM+')', 'non-orthogonality')
@@ -52,8 +59,14 @@ def check_mesh(output, boundary):
     patch = re.search(r'\bhull\s*\{([^}]+)\}', boundary)
     require(patch and re.search(r'\btype\s+wall\s*;', patch[1]), 'Missing hull wall in mesh')
     faces = int(read_number(patch[1], r'\bnFaces\s+(\d+)', 'hull faces'))
-    require(cells > 0 and regions == 1 and faces >= 100 and 0 <= ortho <= 70 and 0 <= skew <= 4,
-            'Mesh outside quality limits. Inspect surface resolution and checkMesh')
+    require(cells > 0 and regions == 1 and faces > 0 and ortho >= 0 and skew >= 0,
+            'Invalid mesh topology or incomplete quality metrics. Inspect log.checkMesh')
+    ok = 'Mesh OK.' in output and 'Failed ' not in output
+    reported_failure = re.search(r'Failed\s+[1-9]\d*\s+mesh checks?\b', output)
+    if (ok or reported_failure) and (faces < 100 or ortho > 70 or skew > 4):
+        raise RegridRequired('mesh_quality', f'Mesh outside limits: hull faces {faces}, '
+                             f'non-orthogonality {ortho:g}, skewness {skew:g}. See log.checkMesh')
+    require(ok, 'checkMesh failed. See log.checkMesh')
     return {'cells': cells, 'maxNonOrtho': ortho, 'maxSkew': skew, 'hullFaces': faces}
 
 
@@ -86,19 +99,33 @@ def solver_quality(log, steps, version='2606'):
     return {'maxInitialResidualLast10': peak, 'maxLocalContinuityLast10': continuity}
 
 
-def rows(path, columns, steps):
+def rows(path, columns, steps, missing=None):
     """Read native ASCII monitors, accepting vectors with or without parentheses."""
     result = []
+    missing_columns = None
     for line in path.read_text().splitlines():
         data = line.split('#', 1)[0].strip()
         if not data:
             continue
         values = list(map(float, data.replace('(', ' ').replace(')', ' ').split()))
-        require(len(values) == columns+1 and all(math.isfinite(x) and abs(x) < 1e20 for x in values),
-                f'Missing, sentinel, or non-finite values in {path}')
+        require(len(values) == columns+1, f'Missing or extra columns in {path}')
         require(values[0] == len(result)+1, f'Missing or duplicate iteration in {path}')
-        result.append(values[1:])
+        row = values[1:]
+        # Recognise only OpenCFD's negative fixed-location sentinel. A point
+        # outside a stationary mesh must be absent for the entire solve.
+        absent = {i for i, x in enumerate(row) if missing is not None and x == -1e300}
+        require(all(math.isfinite(x) and (abs(x) < 1e20 or i in absent) for i, x in enumerate(row)),
+                f'Invalid or non-finite values in {path}')
+        if missing_columns is None:
+            missing_columns = absent
+        require(absent == missing_columns, f'Intermittent invalid sample in {path}')
+        result.append(row)
     require(len(result) == steps, f'Expected {steps} iterations in {path}')
+    if missing_columns:
+        missing.update(missing_columns)
+        # Screen every other location before handling the rejected point.
+        # These data are never transferred to a result when a point is absent.
+        return [[x for i, x in enumerate(r) if i not in missing_columns] for r in result[-WINDOW:]]
     return result[-WINDOW:]
 
 
@@ -146,9 +173,11 @@ def analyse(case, job, geom, speed, steps, log, version='2606'):
     require(0 < coeff <= 10, 'Drag coefficient outside dashboard limits. Check axis and reference area')
     locations = probes(job, geom)
     wake = post/'wake'
-    u = rows(monitor(wake, 'U'), 3*len(locations), steps)
-    k = rows(monitor(wake, 'k'), len(locations), steps)
-    omega = rows(monitor(wake, 'omega'), len(locations), steps)
+    missing_u, missing_k, missing_omega = set(), set(), set()
+    u = rows(monitor(wake, 'U'), 3*len(locations), steps, missing_u)
+    k = rows(monitor(wake, 'k'), len(locations), steps, missing_k)
+    omega = rows(monitor(wake, 'omega'), len(locations), steps, missing_omega)
+    require(u[0] and k[0] and omega[0], 'No usable probe field. Inspect log.simpleFoam')
     require(all(0 <= a < 100*speed**2 for r in k for a in r) and
             all(0 < a < 1e12 for r in omega for a in r) and
             all(abs(a) < 10*speed for r in u for a in r), 'Unphysical wake probe samples')
@@ -156,6 +185,13 @@ def analyse(case, job, geom, speed, steps, log, version='2606'):
     require(wake_spread <= .02, 'Probe velocity spread exceeds 2% of inlet speed')
     ti_spread = max((math.sqrt(2*max(col)/3)-math.sqrt(2*min(col)/3))/speed for col in zip(*k))
     require(ti_spread <= .02, 'Probe turbulence intensity varies by more than two percentage points')
+    wall = wall_units(post, steps)
+    missing = {i//3 for i in missing_u} | missing_k | missing_omega
+    if missing:
+        names = [f'wake[{i}]' for i in range(19)] + list(job['coupling'])
+        affected = ', '.join(names[i] for i in sorted(missing))
+        raise RegridRequired('missing_probe', f'{speed:g} m/s: unsampled points {affected} '
+                             '(-1e300 throughout solve). Inspect probe placement and mesh')
     stats = []
     for i, (x, y, z) in enumerate(locations):
         velocity = [fmean(r[3*i+d] for r in u) for d in range(3)]
@@ -163,7 +199,6 @@ def analyse(case, job, geom, speed, steps, log, version='2606'):
         stats.append({'x': x, 'y': y, 'z': z, 'u': velocity, 'k': tke,
                       'omega': fmean(r[i] for r in omega), 'deficit': 1+velocity[0]/speed,
                       'turbulenceIntensity': math.sqrt(2*tke/3)/speed})
-    wall = wall_units(post, steps)
     quality.update({'converged': True, 'window': WINDOW, 'relativeDragSpan': spread,
                     'maxProbeVelocitySpan': wake_spread, 'maxIntensitySpan': ti_spread, 'yPlus': wall,
                     'meanYPlusIn30To300': 30 <= wall['mean'] <= 300})
@@ -223,15 +258,23 @@ def solve_level(root, job, geom, blob, mode, version, args):
     mesh_dir = mesh_case/'constant/polyMesh'
     mesh.update(check_mesh(check, (mesh_dir/'boundary').read_text()))
     require(mesh['cells'] <= mesh['cellLimit'], 'Final mesh exceeds the cell limit for '+mode)
-    runs = []
+    runs, rejected = [], []
     for case, speed in flows:
         shutil.copytree(mesh_dir, case/'constant/polyMesh')
         log = launch(case, 'simpleFoam')
-        result = analyse(case, job, geom, speed, steps, log, version)
+        try:
+            result = analyse(case, job, geom, speed, steps, log, version)
+        except RegridRequired as error:
+            # Check all remaining speeds. A residual, force or other hard failure
+            # on any speed must override a missing-station retry.
+            rejected.append(str(error))
+            continue
         if not result['quality']['meanYPlusIn30To300']:
             print('Caution: mean wall y+ outside 30 to 300. Inspect resolution and wall treatment.')
         print(f"{speed:g} m/s  Cd {result['cd']:.6g}  drag {result['dragN']:.6g} N")
         runs.append(result)
+    if rejected:
+        raise RegridRequired('missing_probe', ' | '.join(rejected))
     return mesh, runs
 
 
@@ -254,7 +297,8 @@ def run(args):
     levels = []
     refinement = {'requested': auto, 'converged': None, 'levels': levels, 'limits': LIMITS}
     audit = {'jobId': job['jobId'], 'solverVersion': version if not args.prepare else None,
-             'iterations': args.iterations, 'plan': plan, 'refinement': refinement}
+             'iterations': args.iterations, 'plan': plan, 'refinement': refinement,
+             'rejectedAttempts': []}
 
     def record(status):
         audit['status'] = status
@@ -268,7 +312,24 @@ def run(args):
             audit['current'] = mode
             record('preparing' if args.prepare else 'running')
             work = root/mode if index else root
-            mesh, runs = solve_level(work, job, geom, blob, mode, version, args)
+            try:
+                mesh, runs = solve_level(work, job, geom, blob, mode, version, args)
+            except RegridRequired as error:
+                previous = None
+                retry = auto and not args.prepare and len(plan)-index-1 >= 2
+                audit['rejectedAttempts'].append({
+                    'attempt': index+1, 'resolution': mode, 'kind': error.kind,
+                    'reason': str(error), 'retryNext': plan[index+1] if retry else None})
+                if auto:
+                    refinement['converged'] = False
+                record('rejected')
+                if not retry:
+                    if auto:
+                        raise ValueError(f'{error}. Insufficient grids left for two consecutive '
+                                         'successful levels. See refinement.json') from error
+                    raise
+                print(f'Rejected {mode}: {error}. Retrying on {plan[index+1]} grid.', flush=True)
+                continue
             if args.prepare:
                 continue
             summary = {'resolution': mode, 'cells': mesh['cells'],

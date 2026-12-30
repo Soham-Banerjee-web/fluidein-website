@@ -1,4 +1,4 @@
-name: Flusim OpenFOAM verification
+name: Flusim OpenFOAM study audit
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -16,12 +16,28 @@ jobs:
           sparse-checkout: flusim/benchmark
       - uses: actions/download-artifact@v5
         with:
+          name: openfoam-diagnostics-pilot
+          github-token: ${{ github.token }}
+          run-id: 52724047464
+          path: flusim/benchmark
+      - uses: actions/download-artifact@v5
+        with:
           name: openfoam-diagnostics-standard
           github-token: ${{ github.token }}
           run-id: 52724047464
           path: flusim/benchmark
-      - name: Process mesh, final residuals and converged force histories
+      - uses: actions/download-artifact@v5
+        with:
+          name: openfoam-diagnostics-fine
+          github-token: ${{ github.token }}
+          run-id: 52724637619
+          path: flusim/benchmark
+      - name: Recheck complete histories, missing probe, quality and mesh limits
         run: |
           cd flusim/benchmark
-          find . -name log.checkMesh
-          python3 -B verify.py standard
+          python3 -B audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Flusim-solver-audit
+          path: flusim/benchmark/audit-results.json
+          retention-days: 14
