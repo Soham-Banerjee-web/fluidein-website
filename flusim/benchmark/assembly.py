@@ -4,10 +4,10 @@ j,s,b,g=sweep.read_sweep(Path('multipart.zip'))
 case=Path('sweepCase')
 i=int(os.environ['GRID'])
 v=s['conditions'][i%2]
-steps=2400 if i==0 else int(os.environ['STEPS'])
+steps=1900 if i==0 else int(os.environ['STEPS'])
 if sys.argv[1]=='make':
   case.mkdir()
-  m=sweep.prepare(case,j,s,b,g,v,'standard',steps)
+  m=sweep.prepare(case,j,s,b,g,v,'pilot',steps)
   if i>=2:
     schem=case/'system/fvSchemes'
     schem.write_text(schem.read_text().replace("bounded Gauss linearUpwind grad(U);","bounded Gauss upwind;"))

@@ -70,13 +70,14 @@ def check_mesh(output, boundary):
     return {'cells': cells, 'maxNonOrtho': ortho, 'maxSkew': skew, 'hullFaces': faces}
 
 
-def swirl_ratio(case, steps, speed):
+def swirl_ratio(case, steps, speed, expected=None):
     """Bound actual forbidden velocity, including cells away from probes."""
     raw=(case/str(steps)/'U').read_text()
     match=re.search(r'internalField\s+nonuniform\s+List<vector>\s+(\d+)\s*\((.*?)\)\s*;', raw, re.S)
     require(match, 'Expected the final ASCII internal velocity field for the wedge')
     vals=re.findall(r'\(\s*('+NUM+r')\s+('+NUM+r')\s+('+NUM+r')\s*\)',match[2])
     require(len(vals)==int(match[1])>0,'Incomplete velocity field')
+    require(expected is None or len(vals)==expected, 'Velocity list disagrees with checkMesh cell count')
     ratio=max(abs(float(row[2])) for row in vals)/speed
     print('Peak cell swirl / inlet speed:',ratio)
     require(ratio <= 1e-7, 'Non-negligible swirl on an axisymmetric zero-swirl case')
@@ -175,8 +176,8 @@ def wall_units(post, steps):
     return {'min': low, 'max': high, 'mean': mean}
 
 
-def analyse(case, job, geom, speed, steps, log, version='2606', wedge=False):
-    swirl = swirl_ratio(case,steps,speed) if wedge else None
+def analyse(case, job, geom, speed, steps, log, version='2606', wedge=False, cell_count=None):
+    swirl = swirl_ratio(case,steps,speed,cell_count) if wedge else None
     quality = solver_quality(log, steps, version,swirl)
     if wedge:
         quality.update(maxCellSwirlFraction=swirl,swirlLimit=1e-7)
@@ -312,7 +313,7 @@ def solve_level(root, job, geom, blob, mode, version, args):
             launch(case,'potentialFoam','-initialiseUBCs','-noFunctionObjects')
         log = launch(case, 'simpleFoam')
         try:
-            result = analyse(case, job, geom, speed, steps, log, version, bool(shape))
+            result = analyse(case, job, geom, speed, steps, log, version, bool(shape),mesh['cells'])
         except RegridRequired as error:
             # Check all remaining speeds. A residual, force or other hard failure
             # on any speed must override a missing-station retry.
@@ -334,6 +335,9 @@ def run(args):
     import axis
     mesher = getattr(args,'mesher','auto')
     args.axis_fit = None if mesher == 'snappy' else axis.fit(blob,job)
+    if job['coupling']['main']!=[-.53,0,0]:
+        args.axis_fit=None
+        require(mesher!='axisymmetric','Wedge disk sampling needs the default axial shaft station')
     require(mesher!='axisymmetric' or args.axis_fit, 'Hull does not match the supported axisymmetric profile')
     if args.iterations is None:args.iterations=1900 if args.axis_fit else 800
     print('Mesh method:', 'resolved axisymmetric wedge' if args.axis_fit else '3D snappyHexMesh')
