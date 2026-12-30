@@ -18,15 +18,21 @@
       }
     }
   };
-  const badge = new Image();
-  const start = performance.now();
-  badge.onload = () => {
-    ready = true;
-    if (landing && performance.now() - start < 1200 && location.href === here.href && !scrollY) {
-      location.replace(primary + here.search + here.hash);
-    } else sync();
-  };
   window.addEventListener('hashchange', sync);
   sync();
-  badge.src = primary + 'media/mark.svg';
+
+  // A previously cached image is not evidence that this visitor can reach the new host.
+  // The original path always serves the full demo, even while DNS caches disagree.
+  if (landing) return;
+  fetch(primary, {cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer'})
+    .then(response => response.ok && response.headers.get('content-type')?.includes('text/html')
+        ? response.text() : '')
+    .then(html => {
+      if (html.includes('src="./motion.js"') && html.includes('src="./reviews.js"') &&
+          html.includes('href="https://fluidein.com/">Fluidein</a>')) {
+        ready = true;
+        sync();
+      }
+    })
+    .catch(() => { /* Keep the same-origin HTTPS links. */ });
 })();
