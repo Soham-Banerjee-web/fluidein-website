@@ -8,7 +8,7 @@ from math import pi, cos, sin, sqrt, hypot
 from statistics import fmean
 ANGLE=math.radians(3)
 RADII=[round(.02+.04*i,5) for i in range(12)]
-LEVELS={'pilot':.70,'standard':1.04,'fine':1.4,'finer':1.96,'extra':2.60}
+LEVELS={'pilot':.70,'standard':1.04,'fine':1.4,'finer':1.96}
 
 def fit(blob,job):
     """Require complete uniform rings and check every input meridian coordinate."""
@@ -138,7 +138,22 @@ def mesh(case,job,shape,mode):
         return [h+(t-h)*math.expm1(p*j/N)/math.expm1(p) for j in range(N)]
     ss=segment(0,.34*b,inner,5.1)+segment(.34*b,5.5*L,outer,5.45)+[5.5*L]
     if curved:
-        ss=segment(0,.27*b,inner,2.10)+segment(.27*b,5.5*L,outer,5.75)+[5.5*L]
+        # Keep Spalding first-cell thickness independent of meridional refinement.
+        # A single grid serves the complete speed sweep. Target y+ at the
+        # geometric midpoint. Full first-cell height is twice wall-centre distance.
+        speed=math.sqrt(min(job['speeds'])*max(job['speeds']))
+        cf=.075/max(1.,math.log10(speed*L/job['nu'])-2)**2
+        ustar=speed*math.sqrt(.5*cf)
+        desired=2*50*job['nu']/ustar
+        # A feasible upper bound shared by every member of this family.
+        target=min(.92*.27*b/round(max(LEVELS.values())*30),max(desired,.27*b*1.e-4))
+        lo,hi=.001,12.
+        for _ in range(55):
+            p=.5*(lo+hi)
+            if segment(0,.27*b,inner,p)[1]>target:lo=p
+            else:hi=p
+        require(abs(segment(0,.27*b,inner,p)[1]-target)<1e-9,'First-cell growth out of range')
+        ss=segment(0,.27*b,inner,p)+segment(.27*b,5.5*L,outer,5.75)+[5.5*L]
     def angle(u):return pi/2*(.29*u+.71*u**1.55)
     aa=[angle(i/n) for i in range(n+1)]
     cc=[angle(i/k) for i in range(k+1)]
@@ -190,7 +205,10 @@ def mesh(case,job,shape,mode):
     poly(root,'boundary','polyBoundaryMesh',bounds)
     return dict(resolution=mode,axisymmetric=True,method='cubic ring body-fitted wedge' if curved else 'confocal body-fitted wedge',angleDeg=math.degrees(ANGLE),
                 axialCells=nx,normalCells=ny,firstBarrelCell=ss[1],targetSurfaceCell=(shape['right']-shape['left'])/m,
-                predictedCells=nx*ny,cellLimit=400000,meridian=shape)
+                predictedCells=nx*ny,cellLimit=400000,meridian=shape,
+                **(dict(wallStudy=dict(method='fixed first height',designSpeed=speed,
+                    requestedHeight=desired,estimatedYPlus=target*ustar/(2*job['nu']),
+                    scope='tangential and outer grid only')) if curved else {}))
 
 def prepare(case,job,geom,speed,steps,ring=False):
     write_flow(case,job,geom,speed,steps)
