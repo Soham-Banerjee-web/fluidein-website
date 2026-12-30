@@ -8,7 +8,7 @@ from math import pi, cos, sin, sqrt, hypot
 from statistics import fmean
 ANGLE=math.radians(3)
 RADII=[round(.02+.04*i,5) for i in range(12)]
-LEVELS={'pilot':.70,'standard':1.04,'fine':1.4,'finer':1.96}
+LEVELS={'pilot':.70,'standard':1.04,'fine':1.4,'finer':1.96,'extra':2.60}
 
 def fit(blob,job):
     """Require complete uniform rings and check every input meridian coordinate."""

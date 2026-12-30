@@ -1,4 +1,4 @@
-name: Flusim 1.1 SUBOFF single-variable sensitivity
+name: Flusim v1.1 survey high-speed check
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -7,25 +7,25 @@ permissions:
 jobs:
   tow-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        grid: [fine]
-        speed: [0,1,2,3,4]
+        grid: [extra]
+        speed: [2,2.5]
     env:
       SPEED: ${{ matrix.speed }}
-      STEPS: 1650
+      STEPS: 2400
       GRID: ${{ matrix.grid }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           sparse-checkout: flusim/benchmark
-      - name: Build public SUBOFF benchmark
+      - name: Prepare public GLB cases
         run: |
           cd flusim/benchmark
-          python3 -B study11.py make
+          python3 -B study10.py make
       - name: OpenFOAM.com v2606
         run: |
           cd flusim/benchmark
@@ -41,7 +41,10 @@ jobs:
             tail -32 log.checkMesh
             grep -q "Mesh OK" log.checkMesh
             potentialFoam -initialiseUBCs -noFunctionObjects > log.potentialFoam 2>&1
-            simpleFoam > log.simpleFoam 2>&1
+            echo "FoamFile { version 2.0; format ascii; class dictionary; object decomposeParDict; } numberOfSubdomains 4; method scotch;" > system/decomposeParDict
+            decomposePar > log.decomposePar 2>&1
+            mpirun --allow-run-as-root --oversubscribe -np 4 simpleFoam -parallel > log.simpleFoam 2>&1
+            reconstructPar -latestTime > log.reconstructPar 2>&1
           '
       - name: Review computation and convergence
         if: always()
@@ -49,7 +52,7 @@ jobs:
           cd flusim/benchmark
           find . -type f -name 'log.*' | sort | while read -r log; do echo "$log"; tail -n 52 "$log" | cut -c1-175; done
           grep "continuity errors" wedge/log.simpleFoam | head -20 || true
-          python3 -B study11.py report
+          python3 -B study10.py report
       - uses: actions/upload-artifact@v4
         if: always()
         with:
