@@ -1,4 +1,4 @@
-name: Flusim 1.2 corrected fin gradients at Reynolds six million
+name: Flusim 1.2 bounded scalar diffusion and balanced wake spacing at Reynolds six million
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        grid: [finer]
+        grid: [pilot,standard,fine,finer]
         speed: [2.05,4.04]
     env:
       SPEED: ${{ matrix.speed }}

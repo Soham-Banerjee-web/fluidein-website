@@ -5,7 +5,7 @@ from pathlib import Path
 from math import sin,cos,sqrt,expm1,pi,atan2,radians
 import os,json,sys,base64,gzip,re,hashlib
 import run,axis,foamcase
-GRID={'pilot':(164,94,84),'standard':(216,124,110),'fine':(282,162,144),'finer':(396,230,188)}
+GRID={'pilot':(164,94,84),'standard':(216,124,110),'fine':(282,162,144),'finer':(368,205,198)}
 def section(case,level):
     root=case/'constant/polyMesh';root.mkdir(parents=True)
     n,w,m=GRID[level]
@@ -65,11 +65,15 @@ def prepare(case,grid,degrees,steps):
         path.write_text(t.replace('nutkWallFunction','nutLowReWallFunction'))
     # Limit the explicit nonorthogonal diffusion correction in the far wake.
     p=case/'system/fvSchemes'
-    p.write_text(p.read_text().replace('limited 0.5','limited 0.1'))
+    # Exclude explicit cross-diffusion corrections in k and omega that drove negative
+    # minima in the downstream shear layer. Retain the momentum and pressure terms.
+    schemes=p.read_text().replace('limited 0.5','limited 0.1')
+    p.write_text(schemes.replace('laplacianSchemes {','laplacianSchemes { "laplacian.*,(k|omega).*" Gauss linear uncorrected;'))
+    
     p=case/'system/controlDict';t=p.read_text();t=t[:t.index('    wake\n')]+t[t.index('    wall\n'):]
     p.write_text(t.replace('CofR (0 0 0);','CofR (0.25 0 0);'))
     p=case/'system/fvSolution';t=p.read_text().replace('consistent yes','consistent no').replace('nNonOrthogonalCorrectors 1','nNonOrthogonalCorrectors 0')
-    t=t.replace('smoother GaussSeidel;', 'smoother DICGaussSeidel; nPreSweeps 1; nPostSweeps 2; nCellsInCoarsestLevel 30; maxIter 120;').replace('relTol 0.05;', 'relTol 0.005;',1)
+    t=t.replace('k 0.6; omega 0.6;','k 0.5; omega 0.5;').replace('smoother GaussSeidel;', 'smoother DICGaussSeidel; nPreSweeps 1; nPostSweeps 2; nCellsInCoarsestLevel 30; maxIter 120;').replace('relTol 0.05;', 'relTol 0.005;',1)
     p.write_text(t.replace('solvers\n{','solvers\n{\n    Phi { solver PCG; preconditioner DIC; tolerance 1e-9; relTol 0; maxIter 6000; }')+'\npotentialFlow { nNonOrthogonalCorrectors 2; }\n')
     (case/'meta.json').write_text(json.dumps(meta))
     print(meta)
