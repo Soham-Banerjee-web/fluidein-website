@@ -84,7 +84,7 @@ def swirl_ratio(case, steps, speed, expected=None):
     return ratio
 
 
-def solver_quality(log, steps, version='2606', swirl=None):
+def solver_quality(log, steps, version='2606', swirl=None, *, planar=False):
     require(version in VERSIONS and re.search(
             r'(?:OPENFOAM\s*=\s*|OpenFOAM-|Version\s*:\s*)v?'+version+r'\b', log, re.I),
             'Could not confirm the active OpenFOAM.com version in solver banner')
@@ -99,7 +99,7 @@ def solver_quality(log, steps, version='2606', swirl=None):
     for record in records[-10:]:
         require('bounding k,' not in record and 'bounding omega,' not in record,
                 'Turbulence clipping persists. Inspect inlet turbulence and mesh')
-        for field in ('Ux', 'Uy', 'Uz', 'p', 'k', 'omega'):
+        for field in (('Ux','Uy','p','k','omega') if planar else ('Ux', 'Uy', 'Uz', 'p', 'k', 'omega')):
             # First pressure solve per SIMPLE iteration, before any corrections.
             value = read_number(record, r'Solving for '+field+r',\s*Initial residual\s*=\s*('+NUM+')',
                                 field+' initial residual')
