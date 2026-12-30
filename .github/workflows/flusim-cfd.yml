@@ -1,4 +1,4 @@
-name: Flusim 1.1 SUBOFF environmental sensitivity
+name: Flusim v1.1 survey hull fourth grid
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -7,25 +7,25 @@ permissions:
 jobs:
   tow-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
-        grid: [pilot,standard,fine]
-        speed: [0,1]
+        grid: [finer]
+        speed: [0.5,1,1.5,2,2.5]
     env:
       SPEED: ${{ matrix.speed }}
-      STEPS: 1650
+      STEPS: 2100
       GRID: ${{ matrix.grid }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           sparse-checkout: flusim/benchmark
-      - name: Build public SUBOFF benchmark
+      - name: Prepare public GLB cases
         run: |
           cd flusim/benchmark
-          python3 -B study11.py make
+          python3 -B study10.py make
       - name: OpenFOAM.com v2606
         run: |
           cd flusim/benchmark
@@ -49,7 +49,7 @@ jobs:
           cd flusim/benchmark
           find . -type f -name 'log.*' | sort | while read -r log; do echo "$log"; tail -n 52 "$log" | cut -c1-175; done
           grep "continuity errors" wedge/log.simpleFoam | head -20 || true
-          python3 -B study11.py report
+          python3 -B study10.py report
       - uses: actions/upload-artifact@v4
         if: always()
         with:
