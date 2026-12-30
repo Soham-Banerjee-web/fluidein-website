@@ -267,7 +267,7 @@ relaxationFactors
 """)
 
 
-def write_mesh(case, job, blob, geom, steps, mode='standard', *, fine=None):
+def write_mesh(case, job, blob, geom, steps, mode='standard', *, fine=None, assembly=False):
     # Preserve older standalone callers that pass a boolean fine flag.
     if fine is not None or type(mode) is bool:
         mode = 'fine' if (fine if fine is not None else mode) else 'standard'
@@ -306,11 +306,11 @@ mergePatchPairs ();
 """)
     # Choose local levels from aspect ratio instead of scaling cell count as L^3/D^3.
     level = max(3, min(7, math.ceil(math.log2(10*length/(6*diameter)))))
-    if mode == 'pilot':
+    if mode == 'pilot' and not assembly:
         level = max(2, level-1)
     wake = max(2, level-1)
     half = 1.15*diameter
-    limit = {'pilot': 100000, 'standard': 1500000, 'fine': 3000000, 'finer': 4500000}[mode]
+    limit = {'pilot': 450000 if assembly else 100000, 'standard': 1500000, 'fine': 3000000, 'finer': 4500000}[mode]
     write(case/'system/snappyHexMeshDict', f"""
 castellatedMesh true;
 snap true;

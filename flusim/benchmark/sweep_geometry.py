@@ -279,7 +279,7 @@ def prepare(case, job, sweep, blobs, geom, row, mode, steps):
         max_y = max(max_y, abs(low[1]), abs(high[1]))
         max_z = max(max_z, abs(low[2]), abs(high[2]))
         if name == 'hull':
-            meta = write_mesh(case, job, data, geom, steps, mode)
+            meta = write_mesh(case, job, data, geom, steps, mode, assembly=True)
         else:
             patch = 'part_'+name
             patches.append(patch)

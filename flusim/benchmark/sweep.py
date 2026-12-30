@@ -18,6 +18,10 @@ from foamcase import require
 from sweep_geometry import digest, prepare, read_sweep, transpose, transform, MAX_ROWS
 
 
+DEFAULT_MOMENTUM = 'bounded Gauss linearUpwind grad(U)'
+UPWIND_MOMENTUM = 'bounded Gauss upwind'
+
+
 def save(path, data):
     tmp = path.with_suffix('.tmp')
     run.dump(tmp, data)
@@ -165,11 +169,12 @@ def reuse(root, entry, row):
     return result
 
 
-def identity(archive, mode, steps, version, preparing):
+def identity(archive, mode, steps, version, preparing, momentum=DEFAULT_MOMENTUM):
     sources = {n:digest(Path(__file__).with_name(n).read_bytes()) for n in
                ('sweep.py','sweep_geometry.py','run.py','foamcase.py')}
     return {'archiveSha256':digest(archive.read_bytes()), 'sources':sources, 'resolution':mode,
-            'iterations':steps, 'solverVersion':version, 'prepareOnly':preparing}
+            'iterations':steps, 'solverVersion':version, 'prepareOnly':preparing,
+            'momentumScheme':momentum}
 
 
 def batch(args):
@@ -190,7 +195,8 @@ def batch(args):
             tools.append('topoSet')
         for name in tools:
             require(shutil.which(name), 'Not on PATH: '+name)
-    key = identity(args.archive, mode, args.iterations, version, args.prepare)
+    momentum = UPWIND_MOMENTUM if getattr(args, 'upwind', False) else DEFAULT_MOMENTUM
+    key = identity(args.archive, mode, args.iterations, version, args.prepare, momentum)
     audit_path = root/'audit.json'
     if args.resume:
         require(not args.prepare, 'Prepare writes input files only. For a solve choose a new output folder')
@@ -198,7 +204,7 @@ def batch(args):
                 'Resume requires an incomplete solve directory')
         audit = json.loads(audit_path.read_text())
         require(audit.get('identity') == key and len(audit.get('points', [])) == len(rows),
-                'Archive, solver, source code, mesh setting or iteration count changed')
+                'Archive, solver, source code, mesh setting, momentum scheme or iteration count changed')
     else:
         require(not root.exists(), 'Choose a new --out directory or --resume an interrupted solve')
         root.mkdir(parents=True)
@@ -235,6 +241,12 @@ def batch(args):
             entry['attempts'].append({'directory':case.name, 'startedUnix':time.time()})
             save(audit_path, audit)
             meta = prepare(case, job, sweep, blobs, geom, row, mode, args.iterations)
+            schemes = case/'system/fvSchemes'
+            text = schemes.read_text()
+            require(text.count(DEFAULT_MOMENTUM+';') == 1, 'Unexpected momentum convection template')
+            if momentum == UPWIND_MOMENTUM:
+                schemes.write_text(text.replace(DEFAULT_MOMENTUM+';', UPWIND_MOMENTUM+';'))
+            meta['momentumScheme'] = momentum
             save(case/'condition.json', {'condition':row, **meta})
             if args.prepare:
                 entry['status'] = 'prepared'
@@ -258,7 +270,8 @@ def batch(args):
         output = {'schema':'flusim.foam.database.v1', 'status':'accepted', 'jobId':job['jobId'],
                   'stlSha256':job['stlSha256'], 'archiveSha256':key['archiveSha256'],
                   'solver':{'name':'simpleFoam','distribution':'OpenFOAM.com','version':version,
-                            'model':'kOmegaSST','mode':'steady RANS, fixed hull'},
+                            'model':'kOmegaSST','mode':'steady RANS, fixed hull',
+                            'momentumScheme':momentum},
                   'physics':physics, 'parts':sweep.get('parts',[]), 'propeller':sweep.get('propeller'),
                   'loadScope':'Wetted solids only. No disk thrust reaction or shaft torque.',
                   'conditions':completed}
@@ -282,6 +295,8 @@ def main():
     parser.add_argument('--prepare',action='store_true',help='write all inputs without solving')
     parser.add_argument('--resume',action='store_true',help='verify earlier points and continue')
     parser.add_argument('--iterations',type=int,default=800)
+    parser.add_argument('--upwind', action='store_true',
+                        help='use bounded Gauss upwind for momentum convection at every point')
     parser.add_argument('--limit',type=int,default=MAX_ROWS,help='max new solves this invocation')
     parser.add_argument('--timeout',type=int,default=7200,help='seconds per external utility')
     parser.add_argument('--min-free-gb',type=float,default=1,help='free GiB before starting each point')
