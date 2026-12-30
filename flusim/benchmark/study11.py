@@ -10,7 +10,14 @@ z=Path('suboff-case.zip')
 case=Path('wedge')
 if sys.argv[1]=='make':suboff.export(z)
 j,b,g=run.read_case(z)
-v=j['speeds'][i]
+v=j['speeds'][1]
+from foamcase import water_properties,environment
+e=dict(temperatureC=25,salinityPSU=35,depthM=20,inletIntensity=.01,lengthScaleM=.03556)
+e.update([dict(temperatureC=5),dict(salinityPSU=0),dict(depthM=100),dict(inletIntensity=.03),dict(lengthScaleM=.045)][i])
+p=water_properties(e)
+j.update(environment=e,rho=p['rho'],nu=p['nu'])
+environment(j)
+print('INLET',e,p)
 shape=axis.ring_fit(b,j)
 assert shape
 if sys.argv[1]=='make':
