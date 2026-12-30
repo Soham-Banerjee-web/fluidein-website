@@ -1,60 +1,25 @@
-name: Flusim 1.2 fourth body-fitted verification grid at Reynolds six million
+name: Flusim 1.2 common window check
 on:
   push:
     branches: [flusim/cfd-validation-09]
 permissions:
+  actions: read
   contents: read
 jobs:
-  tow-test:
+  compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
-    strategy:
-      fail-fast: false
-      matrix:
-        grid: [finer]
-        speed: [2.05,4.04]
-    env:
-      SPEED: ${{ matrix.speed }}
-      STEPS: 2600
-      GRID: ${{ matrix.grid }}
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           sparse-checkout: flusim/benchmark
-      - name: Build sharp trailing-edge C grid
-        run: |
-          cd flusim/benchmark
-          python3 -B section12.py make
-      - name: OpenFOAM.com v2606
-        run: |
-          cd flusim/benchmark
-          docker run -e GRID --rm --entrypoint /bin/bash --volume "$PWD:/study" --workdir /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c '
-            source /usr/lib/openfoam/openfoam2606/etc/bashrc
-            set -e
-            command -v simpleFoam
-            cd section
-            checkMesh > log.checkMesh 2>&1
-            tail -32 log.checkMesh
-            grep -q "Mesh OK" log.checkMesh
-            potentialFoam -initialiseUBCs -noFunctionObjects > log.potentialFoam 2>&1
-            simpleFoam > log.simpleFoam 2>&1
-          '
-      - name: Review computation and convergence
-        if: always()
-        run: |
-          cd flusim/benchmark
-          find . -type f -name 'log.*' | sort | while read -r log; do echo "$log"; tail -n 52 "$log" | cut -c1-175; done
-          grep "continuity errors" section/log.simpleFoam | head -20 || true
-          python3 -B section12.py report
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - uses: actions/download-artifact@v4
         with:
-          name: openfoam-diagnostics-${{ matrix.grid }}-${{ matrix.speed }}
-          retention-days: 7
-          path: |
-            flusim/benchmark/**/log.*
-            flusim/benchmark/**/postProcessing/
-            flusim/benchmark/**/boundary
-            flusim/benchmark/section/*/U
-            flusim/benchmark/**/*.json
+          pattern: openfoam-diagnostics-*
+          path: flusim/benchmark/raw
+          run-id: 52759475821
+          github-token: ${{ github.token }}
+      - run: |
+          cd flusim/benchmark
+          python3 -B common12.py
