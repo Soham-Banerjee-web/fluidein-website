@@ -272,29 +272,6 @@ def compare(previous, current):
     return {key: max(c[key] for c in changes) for key in LIMITS}, changes
 
 
-def surface_resolution(log,mesh):
-    """Check final layer statistics and achieved cell levels, not just requested settings."""
-    blocks=log.split('Cells per refinement level:')
-    require(len(blocks)>1,'snappyHexMesh did not report final refinement counts')
-    rows=[]
-    for line in blocks[-1].strip().splitlines():
-        m=re.fullmatch(r'\s*(\d+)\s+(\d+)\s*',line)
-        if not m:break
-        rows.append(tuple(map(int,m.groups())))
-    require(rows and sum(count for level,count in rows)==mesh['cells'],'Final refinement counts disagree with checkMesh')
-    achieved=max(level for level,count in rows if count)
-    mesh['highestReportedLevel']=achieved
-    mesh['levelCounts']=dict(rows)
-    layers=re.findall(r'(?m)^\s*hull\s+(\d+)\s+(\d+)\s+([\d.]+)\s+\S+\s+([\d.]+)\s*$',log)
-    if layers:
-        faces,goal,avg,pct=layers[-1]
-        mesh.update(meanLayers=float(avg),targetLayers=int(goal),thicknessPercent=float(pct))
-    if achieved<mesh['surfaceLevel']:
-        raise RegridRequired('underresolved_surface',f"Highest level {achieved} below requested surface level {mesh['surfaceLevel']}")
-    if not layers or float(avg)<.5*int(goal):
-        raise RegridRequired('layer_coverage','Missing or insufficient mean layer coverage on hull')
-
-
 def solve_level(root, job, geom, blob, mode, version, args):
     steps = args.iterations
     print('Mesh level '+mode, flush=True)
@@ -304,7 +281,7 @@ def solve_level(root, job, geom, blob, mode, version, args):
     if shape:
         # Retain the exact input STL for surface checks. The smooth profile
         # defines a different discretisation, reported explicitly in the result.
-        axis.prepare(mesh_case,job,geom,job['speeds'][0],steps,'arcs' in shape)
+        axis.prepare(mesh_case,job,geom,job['speeds'][0],steps)
         stl=mesh_case/'constant/triSurface/hull.stl'
         stl.parent.mkdir(parents=True,exist_ok=True)
         stl.write_bytes(blob)
@@ -314,8 +291,7 @@ def solve_level(root, job, geom, blob, mode, version, args):
     flows = []
     for i, speed in enumerate(job['speeds']):
         case = root/f'speed-{i+1:02d}'
-        if shape:axis.prepare(case,job,geom,speed,steps,'arcs' in shape)
-        else:write_flow(case,job,geom,speed,steps)
+        (axis.prepare if shape else write_flow)(case,job,geom,speed,steps)
         flows.append((case, speed))
     if args.prepare:
         print(f'Prepared {len(flows)} cases in {root}. No utilities or solver were run. No results.')
@@ -325,11 +301,10 @@ def solve_level(root, job, geom, blob, mode, version, args):
             'OpenFOAM did not confirm a closed, intersection-free hull. Inspect log.surfaceCheck')
     if not shape:
         launch(mesh_case, 'blockMesh')
-        snappy=launch(mesh_case, 'snappyHexMesh', '-overwrite')
+        launch(mesh_case, 'snappyHexMesh', '-overwrite')
     check = launch(mesh_case, 'checkMesh')
     mesh_dir = mesh_case/'constant/polyMesh'
     mesh.update(check_mesh(check, (mesh_dir/'boundary').read_text()))
-    if not shape and snappy:surface_resolution(snappy,mesh)
     require(mesh['cells'] <= mesh['cellLimit'], 'Final mesh exceeds the cell limit for '+mode)
     runs, rejected = [], []
     for case, speed in flows:
@@ -344,9 +319,7 @@ def solve_level(root, job, geom, blob, mode, version, args):
             # on any speed must override a missing-station retry.
             rejected.append(str(error))
             continue
-        if shape and 'arcs' in shape and not result['quality']['meanYPlusIn30To300']:
-            print('Caution: ring-grid mean y+ outside the 30–300 diagnostic band.')
-        elif shape and 'arcs' not in shape and result['quality']['yPlus']['mean']>2:
+        if shape and result['quality']['yPlus']['mean']>2:
             print('Caution: mean wall y+ above 2 in the wall-resolved mesh.')
         elif not shape and not result['quality']['meanYPlusIn30To300']:
             print('Caution: mean wall y+ outside 30 to 300. Inspect resolution and wall treatment.')
@@ -361,7 +334,7 @@ def run(args):
     job, blob, geom = read_case(args.archive)
     import axis
     mesher = getattr(args,'mesher','auto')
-    args.axis_fit = None if mesher == 'snappy' else (axis.fit(blob,job) or axis.ring_fit(blob,job))
+    args.axis_fit = None if mesher == 'snappy' else axis.fit(blob,job)
     if job['coupling']['main']!=[-.53,0,0]:
         args.axis_fit=None
         require(mesher!='axisymmetric','Wedge disk sampling needs the default axial shaft station')
@@ -382,11 +355,7 @@ def run(args):
     require(not strict or (args.axis_fit and not args.fine),'--require-gci needs a supported wedge starting at pilot or standard')
     auto=auto or strict
     first = 0 if job.get('requireGCI') or getattr(args, 'pilot', False) else 2 if args.fine else 1
-    extended = bool(getattr(args,'until_converged',False) or job.get('extendedRefine') or (args.axis_fit and 'arcs' in args.axis_fit and auto))
-    if extended:
-        require(not args.fine, 'Extended refinement starts from the pilot level')
-        first,auto=0,True
-    plan = ('pilot', 'standard', 'fine', 'finer')[first:first+(4 if extended else 3 if auto else 1)]
+    plan = ('pilot', 'standard', 'fine', 'finer')[first:first+(3 if auto else 1)]
     root.mkdir(parents=True)
     dump(root/'job.json', job)
     levels = []
@@ -411,11 +380,7 @@ def run(args):
                 mesh, runs = solve_level(work, job, geom, blob, mode, version, args)
             except RegridRequired as error:
                 previous = None
-                retry = auto and not args.prepare and len(plan)-index-1 >= (3 if strict else 2)
-                if retry and levels:
-                    audit.setdefault('discardedLevels',[]).extend(levels)
-                    levels.clear()
-                    refinement.pop('dragGCI',None)
+                retry = auto and not args.prepare and len(plan)-index-1 >= 2
                 audit['rejectedAttempts'].append({
                     'attempt': index+1, 'resolution': mode, 'kind': error.kind,
                     'reason': str(error), 'retryNext': plan[index+1] if retry else None})
@@ -443,17 +408,17 @@ def run(args):
                 print(f'Grid differences {changes}', flush=True)
             levels.append(summary)
             record('level-complete')
-            if args.axis_fit and len(levels)>=3:
-                refinement['dragGCI']=axis.drag_gci(levels[-3:])
+            if args.axis_fit and len(levels)==3:
+                refinement['dragGCI']=axis.drag_gci(levels)
                 record('level-complete')
-            if refinement['converged'] and (not strict or (len(levels)>=3 and all(v['pass'] for v in refinement['dragGCI']))):
+            if refinement['converged'] and (not strict or len(levels)==3):
                 break
             previous = runs
         if args.prepare:
             record('prepared')
             return
         if strict:
-            require(len(levels)>=3 and all(x['pass'] for x in refinement['dragGCI']),
+            require(len(levels)==3 and all(x['pass'] for x in refinement['dragGCI']),
                     'Three-grid drag GCI exceeds 5% or cannot be estimated. See refinement.json')
         require(not auto or refinement['converged'],
                 'Mesh differences exceed limits at the refinement cap. Inspect refinement.json and logs')
@@ -462,9 +427,7 @@ def run(args):
         record('failed')
         raise
     physics = {key: job[key] for key in ('rho', 'nu', 'area', 'length', 'diameter')}
-    inlet=job.get('environment',{})
-    if inlet:physics['environment']=inlet
-    physics.update({'inletIntensity': inlet.get('inletIntensity',.01), 'mixingLength': inlet.get('lengthScaleM',.07*job['diameter']),
+    physics.update({'inletIntensity': .01, 'mixingLength': .07*job['diameter'],
                     'flowDirection': [-1, 0, 0], 'momentOrigin': [0, 0, 0]})
     output = {'schema': 'flusim.foam.results.v1', 'jobId': job['jobId'], 'status': 'accepted',
               'stlSha256': job['stlSha256'], 'geometry': geom, 'physics': physics, 'mesh': mesh,
@@ -486,8 +449,7 @@ def main():
     parser.add_argument('archive', type=Path, help='Flusim case ZIP')
     parser.add_argument('--out', type=Path, help='new directory, default foam-<jobId> beside archive')
     parser.add_argument('--iterations', type=int, help='SIMPLE iterations per speed, default 1900 for wedge and 800 for 3D')
-    parser.add_argument('--until-converged',action='store_true',help='Compare up to four successive levels. With --require-gci, test the last three resolutions.')
-    parser.add_argument('--mesher',choices=['auto','axisymmetric','snappy'],default='auto',help='Select mesh family. Auto requires circular rings and smooth rounded caps for the wedge.')
+    parser.add_argument('--mesher',choices=['auto','axisymmetric','snappy'],default='auto',help='Select mesh family. Auto requires circular rings and matching elliptical caps for the wedge.')
     start = parser.add_mutually_exclusive_group()
     start.add_argument('--fine', action='store_true', help='start at 1.5x base resolution per axis')
     start.add_argument('--pilot', action='store_true', help='coarse test mesh, same numerical gates')
