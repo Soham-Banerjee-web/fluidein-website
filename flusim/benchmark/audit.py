@@ -12,15 +12,17 @@ for md in Path('.').glob('*/meta.json'):
  data={}
  for f in p.glob('speed-*/postProcessing/*/*/*'):
   if not f.is_file():continue
+  if f.name=='yPlus.dat':continue
   rows=asrows(f)
   if not rows:continue
   data[str(f)]={'mean':[statistics.mean(c) for c in zip(*rows)],'span':[max(c)-min(c) for c in zip(*rows)]}
  for f in p.glob('*/log.*'):
   t=f.read_text()
-  if 'simpleFoam' in f.name:t=t[:1300]+'\n'+'Time = '+'Time = '.join(t.split('Time = ')[-10:]) if 'Time = ' in t else t[-2800:]
-  data[str(f)]=t[-28000:] if f.name=='log.simpleFoam' else t[-3000:]
+  if 'simpleFoam' in f.name:t=t[:1300]+'\nTime = '+'\nTime = '.join(t.split('\nTime = ')[-10:])
+  data[str(f)]=t[-28000:] if f.name=='log.simpleFoam' else t[-9800:]
  for f in p.glob('mesh/constant/polyMesh/boundary'):data[str(f)]=f.read_text()
  data[str(md)]=meta
+ for f in p.glob('speed-*/postProcessing/wall/*/yPlus.dat'):data[str(f)]=f.read_text()
  b=base64.b64encode(gzip.compress(json.dumps(data).encode())).decode()
  for i in range(0,len(b),1400):print('CFD09:'+b[i:i+1400])
  import run

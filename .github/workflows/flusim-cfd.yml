@@ -8,6 +8,12 @@ jobs:
   tow-test:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        grid: [pilot, standard]
+    env:
+      GRID: ${{ matrix.grid }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -20,7 +26,7 @@ jobs:
       - name: OpenFOAM.com v2606
         run: |
           cd flusim/benchmark
-          docker run --rm --entrypoint /bin/bash --volume "$PWD:/study" --workdir /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c '
+          docker run -e GRID --rm --entrypoint /bin/bash --volume "$PWD:/study" --workdir /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c '
             source /usr/lib/openfoam/openfoam2606/etc/bashrc
             set -e
             command -v simpleFoam
@@ -35,7 +41,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: openfoam-diagnostics
+          name: openfoam-diagnostics-${{ matrix.grid }}
           retention-days: 2
           path: |
             flusim/benchmark/**/log.*
