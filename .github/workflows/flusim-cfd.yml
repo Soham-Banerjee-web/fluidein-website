@@ -9,29 +9,36 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          sparse-checkout: flusim
-      - name: Prepare public demo hull and check the packaged runner
+          sparse-checkout: flusim/benchmark
+      - name: Prepare public GLB cases
         run: |
-          mkdir -p test
-          unzip -q flusim/Flusim-OpenFOAM.zip -d test
-          if [ -d flusim/benchmark ]; then cp -r flusim/benchmark/. test/; fi
-          cd test
-          python3 -B -m unittest -q
-      - name: Run the OpenFOAM.com v2606 benchmark
+          cd flusim/benchmark
+          python3 -B prepare.py
+      - name: OpenFOAM.com v2606
         run: |
-          docker run --rm --entrypoint /bin/bash --volume "$PWD/test:/study" --workdir /study opencfd/openfoam-run:2606 -lc '
-            set -e
+          cd flusim/benchmark
+          docker run --rm --entrypoint /bin/bash --volume "$PWD:/study" --workdir /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c '
             source /usr/lib/openfoam/openfoam2606/etc/bashrc
+            set -e
             command -v simpleFoam
-            if ! command -v python3; then apt-get update -qq && apt-get install -y python3-minimal; fi
-            if test -f benchmark.sh; then bash benchmark.sh; else simpleFoam -help; fi
+            bash benchmark.sh
           '
       - name: Review computation and convergence
         if: always()
         run: |
-          cd test
+          cd flusim/benchmark
           find . -type f -name 'log.*' | sort | while read -r log; do echo "$log"; tail -n 24 "$log" | cut -c1-175; done
-          find . -name '*.json' -type f | sort | while read -r f; do echo "$f"; gzip -c "$f" | base64 -w 2000 | sed 's/^/CFD09:/'; done
+          python3 -B audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openfoam-diagnostics
+          retention-days: 2
+          path: |
+            flusim/benchmark/**/log.*
+            flusim/benchmark/**/postProcessing/
+            flusim/benchmark/**/boundary
+            flusim/benchmark/**/*.json

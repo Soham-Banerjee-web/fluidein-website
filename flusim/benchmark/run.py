@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""Local, serial OpenFOAM.com runner for bounded Flusim case archives."""
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+from statistics import fmean
+import subprocess
+import sys
+import zlib
+from zipfile import BadZipFile
+
+from foamcase import read_case, probes, require, write_mesh, write_flow
+
+
+VERSIONS = ('2412', '2606')
+LIMITS = {'maxDragChange': .05, 'maxWakeChange': .02, 'maxTIChange': .01, 'maxLocalChange': .05}
+WINDOW = 30
+NUM = r'[-+0-9.eE]+'
+
+
+def launch(case, application, *arguments):
+    log = case/('log.'+application)
+    print(f'{case.name}  {application}  ->  {log}', flush=True)
+    with log.open('xb') as stream:
+        result = subprocess.run([application, *arguments], cwd=case, stdin=subprocess.DEVNULL,
+                                stdout=stream, stderr=subprocess.STDOUT, check=False)
+    require(result.returncode == 0, f'{application} failed ({result.returncode}). Inspect {log}')
+    output = log.read_text(errors='replace')
+    require(re.search(r'(?m)^\s*End\s*$', output) and 'FOAM FATAL' not in output,
+            f'{application} did not finish cleanly. Inspect {log}')
+    return output
+
+
+def read_number(text, pattern, label):
+    match = re.search(pattern, text, re.M | re.I)
+    require(match, 'Missing '+label)
+    value = float(match.group(1))
+    require(math.isfinite(value), 'Invalid '+label)
+    return value
+
+
+def check_mesh(output, boundary):
+    require('Mesh OK.' in output and 'Failed ' not in output, 'checkMesh failed. See log.checkMesh')
+    regions = read_number(output, r'Number of regions:\s*(\d+)', 'cell regions')
+    cells = int(read_number(output, r'^\s*cells:\s*(\d+)', 'cell count'))
+    ortho = read_number(output, r'non-orthogonality\s+Max:\s*('+NUM+')', 'non-orthogonality')
+    skew = read_number(output, r'Max skewness\s*=\s*('+NUM+')', 'skewness')
+    patch = re.search(r'\bhull\s*\{([^}]+)\}', boundary)
+    require(patch and re.search(r'\btype\s+wall\s*;', patch[1]), 'Missing hull wall in mesh')
+    faces = int(read_number(patch[1], r'\bnFaces\s+(\d+)', 'hull faces'))
+    require(cells > 0 and regions == 1 and faces >= 100 and 0 <= ortho <= 70 and 0 <= skew <= 4,
+            'Mesh outside quality limits. Inspect surface resolution and checkMesh')
+    return {'cells': cells, 'maxNonOrtho': ortho, 'maxSkew': skew, 'hullFaces': faces}
+
+
+def solver_quality(log, steps, version='2606'):
+    require(version in VERSIONS and re.search(
+            r'(?:OPENFOAM\s*=\s*|OpenFOAM-|Version\s*:\s*)v?'+version+r'\b', log, re.I),
+            'Could not confirm the active OpenFOAM.com version in solver banner')
+    require(re.search(r'(?m)^\s*End\s*$', log) and not re.search(
+        r'FOAM FATAL|floating point exception|\b(?:nan|inf)\b', log, re.I),
+        'Solver incomplete or non-finite. See log.simpleFoam')
+    blocks = re.split(r'(?m)^Time\s*=\s*(\d+)\s*$', log)
+    times, records = blocks[1::2], blocks[2::2]
+    require([int(x) for x in times] == list(range(1, steps+1)),
+            'Missing or unexpected solver iteration')
+    peak, continuity = {}, 0.0
+    for record in records[-10:]:
+        require('bounding k,' not in record and 'bounding omega,' not in record,
+                'Turbulence clipping persists. Inspect inlet turbulence and mesh')
+        for field in ('Ux', 'Uy', 'Uz', 'p', 'k', 'omega'):
+            # First pressure solve per SIMPLE iteration, before any corrections.
+            value = read_number(record, r'Solving for '+field+r',\s*Initial residual\s*=\s*('+NUM+')',
+                                field+' initial residual')
+            require(0 <= value <= (.001 if field == 'p' else .0001),
+                    f'{field} initial residual {value:g} too high. Try --iterations 1600 or --fine')
+            peak[field] = max(peak.get(field, 0), value)
+        local = read_number(record, r'continuity errors\s*:\s*sum local\s*=\s*('+NUM+')',
+                            'local continuity error')
+        require(0 <= local <= 1e-4, 'Continuity error too high. Inspect log.simpleFoam')
+        continuity = max(continuity, local)
+    return {'maxInitialResidualLast10': peak, 'maxLocalContinuityLast10': continuity}
+
+
+def rows(path, columns, steps):
+    """Read native ASCII monitors, accepting vectors with or without parentheses."""
+    result = []
+    for line in path.read_text().splitlines():
+        data = line.split('#', 1)[0].strip()
+        if not data:
+            continue
+        values = list(map(float, data.replace('(', ' ').replace(')', ' ').split()))
+        require(len(values) == columns+1 and all(math.isfinite(x) and abs(x) < 1e20 for x in values),
+                f'Missing, sentinel, or non-finite values in {path}')
+        require(values[0] == len(result)+1, f'Missing or duplicate iteration in {path}')
+        result.append(values[1:])
+    require(len(result) == steps, f'Expected {steps} iterations in {path}')
+    return result[-WINDOW:]
+
+
+def load_vectors(path, steps):
+    data = rows(path, 9, steps)
+    for values in data:
+        scale = max(1, *map(abs, values))
+        require(all(abs(values[i]-values[i+3]-values[i+6]) < 1e-6*scale for i in range(3)),
+                f'Total disagrees with pressure + viscous in {path}')
+    mean = list(map(fmean, zip(*data)))
+    return [mean[i:i+3] for i in (0, 3, 6)], data
+
+
+def monitor(folder, name):
+    # OpenFOAM objects can choose the start time or their first write time.
+    matches = list(folder.glob('*/'+name))
+    if not matches:
+        raise FileNotFoundError(f'Missing {name} in {folder}. Inspect log.simpleFoam')
+    require(len(matches) == 1, f'Ambiguous {name} in {folder}')
+    return matches[0]
+
+
+def wall_units(post, steps):
+    path = monitor(post/'wall', 'yPlus.dat')
+    lines = [line.split() for line in path.read_text().splitlines()
+             if line.strip() and not line.lstrip().startswith('#')]
+    require(lines and len(lines[-1]) == 5 and lines[-1][1] == 'hull'
+            and float(lines[-1][0]) == steps, 'Missing final hull y+ statistics')
+    low, high, mean = map(float, lines[-1][2:])
+    require(0 <= low <= mean <= high < 1e8 and mean > 0, 'Invalid wall y+ range')
+    return {'min': low, 'max': high, 'mean': mean}
+
+
+def analyse(case, job, geom, speed, steps, log, version='2606'):
+    quality = solver_quality(log, steps, version)
+    post = case/'postProcessing'
+    forces = post/'hullForces'
+    (force, pressure, viscous), history = load_vectors(monitor(forces, 'force.dat'), steps)
+    (moment, _, _), _ = load_vectors(monitor(forces, 'moment.dat'), steps)
+    drag = -force[0]
+    require(drag > 0, 'Drag must oppose +X motion')
+    spread = (max(r[0] for r in history)-min(r[0] for r in history))/drag
+    require(spread <= .02, 'Drag has not settled to 2% peak-to-peak over the last 30 iterations')
+    coeff = drag/(.5*job['rho']*job['area']*speed**2)
+    require(0 < coeff <= 10, 'Drag coefficient outside dashboard limits. Check axis and reference area')
+    locations = probes(job, geom)
+    wake = post/'wake'
+    u = rows(monitor(wake, 'U'), 3*len(locations), steps)
+    k = rows(monitor(wake, 'k'), len(locations), steps)
+    omega = rows(monitor(wake, 'omega'), len(locations), steps)
+    require(all(0 <= a < 100*speed**2 for r in k for a in r) and
+            all(0 < a < 1e12 for r in omega for a in r) and
+            all(abs(a) < 10*speed for r in u for a in r), 'Unphysical wake probe samples')
+    wake_spread = max((max(col)-min(col))/speed for col in zip(*u))
+    require(wake_spread <= .02, 'Probe velocity spread exceeds 2% of inlet speed')
+    ti_spread = max((math.sqrt(2*max(col)/3)-math.sqrt(2*min(col)/3))/speed for col in zip(*k))
+    require(ti_spread <= .02, 'Probe turbulence intensity varies by more than two percentage points')
+    stats = []
+    for i, (x, y, z) in enumerate(locations):
+        velocity = [fmean(r[3*i+d] for r in u) for d in range(3)]
+        tke = fmean(r[i] for r in k)
+        stats.append({'x': x, 'y': y, 'z': z, 'u': velocity, 'k': tke,
+                      'omega': fmean(r[i] for r in omega), 'deficit': 1+velocity[0]/speed,
+                      'turbulenceIntensity': math.sqrt(2*tke/3)/speed})
+    wall = wall_units(post, steps)
+    quality.update({'converged': True, 'window': WINDOW, 'relativeDragSpan': spread,
+                    'maxProbeVelocitySpan': wake_spread, 'maxIntensitySpan': ti_spread, 'yPlus': wall,
+                    'meanYPlusIn30To300': 30 <= wall['mean'] <= 300})
+    return {'speed': speed, 'dragN': drag, 'cd': coeff, 'forceN': force,
+            'pressureForceN': pressure, 'viscousForceN': viscous, 'momentNm': moment,
+            'iterations': steps, 'reynolds': speed*job['length']/job['nu'],
+            'quality': quality, 'wakeDeficit': stats[0]['deficit'],
+            'turbulenceIntensity': stats[0]['turbulenceIntensity'], 'probes': stats[:19],
+            'localProbes': dict(zip(job['coupling'], stats[19:]))}
+
+
+def dump(path, value):
+    path.write_text(json.dumps(value, indent=2, allow_nan=False)+'\n', encoding='utf-8')
+
+
+def compare(previous, current):
+    """Maximum differences over matched speeds and all affected stations."""
+    require([r['speed'] for r in previous] == [r['speed'] for r in current],
+            'Speed sweep changed between meshes')
+    changes = []
+    for a, b in zip(previous, current):
+        require(len(a['probes']) == len(b['probes']) == 19 and
+                a['localProbes'].keys() == b['localProbes'].keys(), 'Probe set changed between meshes')
+        wake = list(zip(a['probes'], b['probes']))
+        near = [(a['localProbes'][key], b['localProbes'][key]) for key in a['localProbes']]
+        for p, q in wake+near:
+            require(all(p[k] == q[k] for k in ('x', 'y', 'z')), 'Station changed between meshes')
+        changes.append({
+            'speed': b['speed'],
+            'maxDragChange': abs(b['dragN']-a['dragN'])/b['dragN'],
+            'maxWakeChange': max(abs(q['deficit']-p['deficit']) for p, q in wake),
+            'maxTIChange': max(abs(q['turbulenceIntensity']-p['turbulenceIntensity']) for p, q in wake+near),
+            'maxLocalChange': max(math.dist(q['u'], p['u'])/b['speed'] for p, q in near)
+        })
+    return {key: max(c[key] for c in changes) for key in LIMITS}, changes
+
+
+def solve_level(root, job, geom, blob, mode, version, args):
+    steps = args.iterations
+    print('Mesh level '+mode, flush=True)
+    mesh_case = root/'mesh'
+    mesh = write_mesh(mesh_case, job, blob, geom, steps, mode)
+    flows = []
+    for i, speed in enumerate(job['speeds']):
+        case = root/f'speed-{i+1:02d}'
+        write_flow(case, job, geom, speed, steps)
+        flows.append((case, speed))
+    if args.prepare:
+        print(f'Prepared {len(flows)} cases in {root}. No utilities or solver were run. No results.')
+        return mesh, []
+    surface = launch(mesh_case, 'surfaceCheck', '-checkSelfIntersection', 'constant/triSurface/hull.stl')
+    require('Surface is closed' in surface and 'Surface is not self-intersecting' in surface,
+            'OpenFOAM did not confirm a closed, intersection-free hull. Inspect log.surfaceCheck')
+    launch(mesh_case, 'blockMesh')
+    launch(mesh_case, 'snappyHexMesh', '-overwrite')
+    check = launch(mesh_case, 'checkMesh')
+    mesh_dir = mesh_case/'constant/polyMesh'
+    mesh.update(check_mesh(check, (mesh_dir/'boundary').read_text()))
+    require(mesh['cells'] <= mesh['cellLimit'], 'Final mesh exceeds the cell limit for '+mode)
+    runs = []
+    for case, speed in flows:
+        shutil.copytree(mesh_dir, case/'constant/polyMesh')
+        log = launch(case, 'simpleFoam')
+        result = analyse(case, job, geom, speed, steps, log, version)
+        if not result['quality']['meanYPlusIn30To300']:
+            print('Caution: mean wall y+ outside 30 to 300. Inspect resolution and wall treatment.')
+        print(f"{speed:g} m/s  Cd {result['cd']:.6g}  drag {result['dragN']:.6g} N")
+        runs.append(result)
+    return mesh, runs
+
+
+def run(args):
+    job, blob, geom = read_case(args.archive)
+    root = (args.out or args.archive.parent/('foam-'+job['jobId'])).resolve()
+    require(not root.exists(), 'Choose a new directory with --out. Refusing to overwrite '+str(root))
+    require(100 <= args.iterations <= 10000, 'Set --iterations from 100 through 10000')
+    version = os.environ.get('WM_PROJECT_VERSION', '').lstrip('v')
+    if not args.prepare:
+        require(version in VERSIONS, 'Source the OpenFOAM.com v2606 or v2412 etc/bashrc in this shell first')
+        for program in ('surfaceCheck', 'blockMesh', 'snappyHexMesh', 'checkMesh', 'simpleFoam'):
+            require(shutil.which(program), 'Not on PATH: '+program)
+        require(not re.search(r'[\s"\'();$]', str(root)), 'Use a simple Linux path such as --out ~/foam-run1')
+    auto = getattr(args, 'auto_refine', False) or job.get('autoRefine', False)
+    first = 0 if getattr(args, 'pilot', False) else 2 if args.fine else 1
+    plan = ('pilot', 'standard', 'fine', 'finer')[first:first+(3 if auto else 1)]
+    root.mkdir(parents=True)
+    dump(root/'job.json', job)
+    levels = []
+    refinement = {'requested': auto, 'converged': None, 'levels': levels, 'limits': LIMITS}
+    audit = {'jobId': job['jobId'], 'solverVersion': version if not args.prepare else None,
+             'iterations': args.iterations, 'plan': plan, 'refinement': refinement}
+
+    def record(status):
+        audit['status'] = status
+        tmp = root/'refinement.tmp'
+        dump(tmp, audit)
+        tmp.replace(root/'refinement.json')
+
+    previous = None
+    try:
+        for index, mode in enumerate(plan):
+            audit['current'] = mode
+            record('preparing' if args.prepare else 'running')
+            work = root/mode if index else root
+            mesh, runs = solve_level(work, job, geom, blob, mode, version, args)
+            if args.prepare:
+                continue
+            summary = {'resolution': mode, 'cells': mesh['cells'],
+                       'targetSurfaceCell': mesh['targetSurfaceCell'],
+                       'speeds': [r['speed'] for r in runs], 'dragN': [r['dragN'] for r in runs],
+                       **dict.fromkeys(LIMITS)}
+            if previous is not None:
+                require(mesh['cells'] > levels[-1]['cells'], 'Refinement did not increase cell count')
+                changes, details = compare(previous, runs)
+                summary.update(changes, bySpeed=details)
+                refinement['converged'] = all(changes[k] <= LIMITS[k] for k in LIMITS)
+                print(f'Grid differences {changes}', flush=True)
+            levels.append(summary)
+            record('level-complete')
+            if refinement['converged']:
+                break
+            previous = runs
+        if args.prepare:
+            record('prepared')
+            return
+        require(not auto or refinement['converged'],
+                'Mesh differences exceed limits at the refinement cap. Inspect refinement.json and logs')
+    except (Exception, KeyboardInterrupt) as error:
+        audit['error'] = str(error) or 'Interrupted'
+        record('failed')
+        raise
+    physics = {key: job[key] for key in ('rho', 'nu', 'area', 'length', 'diameter')}
+    physics.update({'inletIntensity': .01, 'mixingLength': .07*job['diameter'],
+                    'flowDirection': [-1, 0, 0], 'momentOrigin': [0, 0, 0]})
+    output = {'schema': 'flusim.foam.results.v1', 'jobId': job['jobId'], 'status': 'accepted',
+              'stlSha256': job['stlSha256'], 'geometry': geom, 'physics': physics, 'mesh': mesh,
+              'solver': {'name': 'simpleFoam', 'distribution': 'OpenFOAM.com', 'version': version,
+                         'model': 'kOmegaSST', 'mode': 'steady RANS, fixed hull'},
+              'coupling': job['coupling'], 'refinement': refinement, 'runs': runs}
+    temp = root/'results.tmp'
+    dump(temp, output)
+    temp.replace(root/'results.json')
+    record('accepted')
+    print('All runs passed numerical screening. Check mesh sensitivity before use.')
+    print(root/'results.json')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('archive', type=Path, help='Flusim case ZIP')
+    parser.add_argument('--out', type=Path, help='new directory, default foam-<jobId> beside archive')
+    parser.add_argument('--iterations', type=int, default=800, help='SIMPLE iterations per speed')
+    start = parser.add_mutually_exclusive_group()
+    start.add_argument('--fine', action='store_true', help='start at 1.5x base resolution per axis')
+    start.add_argument('--pilot', action='store_true', help='coarse test mesh, same numerical gates')
+    parser.add_argument('--auto-refine', action='store_true', help='compare up to three successively finer grids')
+    parser.add_argument('--prepare', action='store_true', help='write inputs only, no OpenFOAM needed')
+    try:
+        run(parser.parse_args())
+    except (ValueError, OSError, BadZipFile, RuntimeError, OverflowError, EOFError, zlib.error) as err:
+        print('Stopped. '+str(err), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
