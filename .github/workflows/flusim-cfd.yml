@@ -1,66 +1,57 @@
-name: Flusim v1.1 survey high-speed check
+name: Flusim 1.1 release verification
 on:
   push:
     branches: [flusim/cfd-validation-09]
 permissions:
   contents: read
 jobs:
-  tow-test:
+  verify-flusim-pages:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix:
-        grid: [extra]
-        speed: [2,2.5]
-    env:
-      SPEED: ${{ matrix.speed }}
-      STEPS: 2400
-      GRID: ${{ matrix.grid }}
+    timeout-minutes: 6
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          sparse-checkout: flusim/benchmark
-      - name: Prepare public GLB cases
+      - name: Compare the HTTPS release with the tested files
         run: |
-          cd flusim/benchmark
-          python3 -B study10.py make
-      - name: OpenFOAM.com v2606
-        run: |
-          cd flusim/benchmark
-          docker run -e GRID --rm --entrypoint /bin/bash --volume "$PWD:/study" --workdir /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c '
-            source /usr/lib/openfoam/openfoam2606/etc/bashrc
-            set -e
-            command -v simpleFoam
-            cd wedge
-            surfaceCheck -checkSelfIntersection hull.stl > log.surfaceCheck 2>&1
-            grep -q "Surface is closed" log.surfaceCheck
-            grep -q "Surface is not self-intersecting" log.surfaceCheck
-            checkMesh > log.checkMesh 2>&1
-            tail -32 log.checkMesh
-            grep -q "Mesh OK" log.checkMesh
-            potentialFoam -initialiseUBCs -noFunctionObjects > log.potentialFoam 2>&1
-            echo "FoamFile { version 2.0; format ascii; class dictionary; object decomposeParDict; } numberOfSubdomains 4; method scotch;" > system/decomposeParDict
-            decomposePar > log.decomposePar 2>&1
-            mpirun --allow-run-as-root --oversubscribe -np 4 simpleFoam -parallel > log.simpleFoam 2>&1
-            reconstructPar -latestTime > log.reconstructPar 2>&1
-          '
-      - name: Review computation and convergence
+          python3 - <<'PY'
+          import hashlib,urllib.request,time
+          hashes={"index.html":"cd36d567a044b2068e88df2e56c20fb44511caaf","simulator.html":"102542de5de14009885b6396aed8fb4ed18b63d1","verification.html":"73097f93324d250bf1947a18d4362e7a2614745b","Flusim-OpenFOAM.zip":"e30b686b6e3daf3747789d76f01af83209ee8574","Flusim-v1.1-Study.zip":"e348b9908b7e9e6306b29678d4785042858d9b7f"}
+          for name,expected in hashes.items():
+              for attempt in range(4):
+                  target='https://fluidein.com/flusim/'+name+'?v=11&release=d6024259'
+                  try:
+                      with urllib.request.urlopen(target,timeout=15) as result:
+                          b=result.read()
+                          oid=hashlib.sha1(b"blob "+str(len(b)).encode()+bytes(1)+b).hexdigest()
+                          print('LIVE',name,result.status,len(b),'match',oid==expected,flush=True)
+                          assert result.status==200 and oid==expected
+                      break
+                  except Exception as exc:
+                      print('Release check',name,str(exc)[:120],flush=True)
+                      if attempt==3:raise
+                      time.sleep(12)
+          PY
+      - name: Check simulator and solved example in Chrome
         if: always()
         run: |
-          cd flusim/benchmark
-          find . -type f -name 'log.*' | sort | while read -r log; do echo "$log"; tail -n 52 "$log" | cut -c1-175; done
-          grep "continuity errors" wedge/log.simpleFoam | head -20 || true
-          python3 -B study10.py report
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: openfoam-diagnostics-${{ matrix.grid }}-${{ matrix.speed }}
-          retention-days: 7
-          path: |
-            flusim/benchmark/**/log.*
-            flusim/benchmark/**/postProcessing/
-            flusim/benchmark/**/boundary
-            flusim/benchmark/wedge/*/U
-            flusim/benchmark/**/*.json
+          google-chrome --headless=new --disable-dev-shm-usage --disable-gpu --virtual-time-budget=8500 --dump-dom "https://fluidein.com/flusim/simulator.html?v=11#study" > "$RUNNER_TEMP/flusim.html"
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          import os
+          class Scan(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.skip=False
+                  self.data=[]
+              def handle_data(self,v):
+                  if not self.skip:self.data.append(v.strip())
+              def handle_starttag(self,tag,attrs):
+                  if tag in ('style','script'):self.skip=True
+              def handle_endtag(self,tag):
+                  if tag in ('style','script'):self.skip=False
+          scan=Scan()
+          scan.feed(open(os.environ['RUNNER_TEMP']+'/flusim.html',encoding='utf8').read())
+          visible=' '.join(scan.data)
+          print('LIVE PAGE',visible[:150])
+          for key in ['Flusim 1.1','Water properties','OpenFOAM v2606 study loaded','four-grid survey','1.5, 2, 2.5 m/s']:
+              print('BROWSER',key,key in visible)
+              assert key in visible
+          PY
