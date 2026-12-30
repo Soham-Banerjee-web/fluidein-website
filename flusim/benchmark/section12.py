@@ -5,7 +5,7 @@ from pathlib import Path
 from math import sin,cos,sqrt,expm1,pi,atan2,radians
 import os,json,sys,base64,gzip,re,hashlib
 import run,axis,foamcase
-GRID={'pilot':(164,94,84),'standard':(216,124,110),'fine':(282,162,144),'finer':(368,211,188)}
+GRID={'pilot':(164,94,84),'standard':(216,124,110),'fine':(282,162,144),'finer':(396,230,188)}
 def section(case,level):
     root=case/'constant/polyMesh';root.mkdir(parents=True)
     n,w,m=GRID[level]
