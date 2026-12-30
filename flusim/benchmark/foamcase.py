@@ -415,8 +415,8 @@ addLayersControls
 meshQualityControls
 {{
     maxNonOrtho 65;
-    maxBoundarySkewness 20;
-    maxInternalSkewness 4;
+    maxBoundarySkewness {3.4 if assembly else 20};
+    maxInternalSkewness {3.5 if assembly else 4};
     maxConcave 80;
     minVol {scalar(1e-15*length**3)};
     minTetQuality 1e-15;
