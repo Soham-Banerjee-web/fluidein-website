@@ -18,9 +18,9 @@ def section(case,level):
         a=abs(i-mid);t=min(1,a/n);s=stream(j)
         x=.65*(1-cos(t*pi))/2+.35*t*t
         y=0 if a>=n else .594689181*(.298222773*sqrt(x)-.127125232*x-.357907906*x*x+.291984971*x**3-.105174606*x**4)
-        phi=atan2(13*t,1-t)
+        phi=atan2(13*t,(1-t)*(1-.995*t*t))
         offset=28*expm1(6.25*max(0,a-n)/w)/expm1(6.25)
-        y+=s*sin(phi)+offset*.006*(-expm1(-s/.0006))
+        y+=s*sin(phi)+offset*.024*(-expm1(-s/.0024))
         return x-s*cos(phi)+offset,y*(-1 if i<mid else 1)
     for j in range(m+1):
         for i in range(nx+1):
@@ -63,6 +63,9 @@ def prepare(case,grid,degrees,steps):
         if path.name=='U':t=t.replace(foamcase.vector((-U,0,0)),foamcase.vector((U*cos(radians(degrees)),U*sin(radians(degrees)),0)))
         if path.name=='k':t=re.sub(r'hull \{[^}]+\}','hull { type fixedValue; value uniform 1e-10; }',t)
         path.write_text(t.replace('nutkWallFunction','nutLowReWallFunction'))
+    # Limit the explicit nonorthogonal diffusion correction in the far wake.
+    p=case/'system/fvSchemes'
+    p.write_text(p.read_text().replace('limited 0.5','limited 0.1'))
     p=case/'system/controlDict';t=p.read_text();t=t[:t.index('    wake\n')]+t[t.index('    wall\n'):]
     p.write_text(t.replace('CofR (0 0 0);','CofR (0.25 0 0);'))
     p=case/'system/fvSolution';t=p.read_text().replace('consistent yes','consistent no').replace('nNonOrthogonalCorrectors 1','nNonOrthogonalCorrectors 0')
@@ -92,7 +95,8 @@ def report(case,grid,deg,steps):
         obj['failure']=str(e)
     print('QUALITY',obj)
     obj['sha256']={p.relative_to(case).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in case.rglob('*') if p.is_file() and ('log.' in p.name or 'postProcessing' in p.parts)}
-    print('RESULT:'+base64.b64encode(gzip.compress(json.dumps(obj,allow_nan=False).encode())).decode())
+    payload=base64.b64encode(gzip.compress(json.dumps(obj,allow_nan=False).encode())).decode()
+    for a in range(0,len(payload),1400): print('RESULT:'+payload[a:a+1400])
     if not obj['accepted']:sys.exit(1)
 if __name__=='__main__':
     (prepare if sys.argv[1]=='make' else report)(Path('section'),os.environ['GRID'],float(os.environ['SPEED']),int(os.environ['STEPS']))

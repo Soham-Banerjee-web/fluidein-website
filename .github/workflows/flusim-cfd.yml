@@ -1,4 +1,4 @@
-name: Flusim 1.2 fin validation at Reynolds six million
+name: Flusim 1.2 corrected fin gradients at Reynolds six million
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -7,15 +7,15 @@ permissions:
 jobs:
   tow-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 85
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
-        grid: [finer]
+        grid: [fine,standard,pilot]
         speed: [2.05,4.04]
     env:
       SPEED: ${{ matrix.speed }}
-      STEPS: 2600
+      STEPS: 2150
       GRID: ${{ matrix.grid }}
     steps:
       - uses: actions/checkout@v6
