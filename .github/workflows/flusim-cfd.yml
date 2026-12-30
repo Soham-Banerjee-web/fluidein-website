@@ -1,4 +1,4 @@
-name: Flusim 1.2 SUBOFF matched fourth grid
+name: Flusim 1.2 fourth-level trim and fin confirmation
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -7,25 +7,25 @@ permissions:
 jobs:
   tow-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 62
+    timeout-minutes: 138
     strategy:
       fail-fast: false
       matrix:
-        grid: [finer]
-        speed: [1,4]
+        grid: [9,10,11]
+        speed: [1.5]
     env:
       SPEED: ${{ matrix.speed }}
-      STEPS: 2100
+      STEPS: 1100
       GRID: ${{ matrix.grid }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           sparse-checkout: flusim/benchmark
-      - name: Build public SUBOFF benchmark
+      - name: Prepare public GLB cases
         run: |
           cd flusim/benchmark
-          python3 -B tow12.py make
+          python3 -B upwind12.py make
       - name: OpenFOAM.com v2606
         run: |
           cd flusim/benchmark
@@ -33,23 +33,26 @@ jobs:
             source /usr/lib/openfoam/openfoam2606/etc/bashrc
             set -e
             command -v simpleFoam
-            cd wedge
-            surfaceCheck -checkSelfIntersection hull.stl > log.surfaceCheck 2>&1
-            grep -q "Surface is closed" log.surfaceCheck
+            cd sweepCase
+            surfaceCheck -checkSelfIntersection constant/triSurface/assembly.stl > log.surfaceCheck 2>&1
             grep -q "Surface is not self-intersecting" log.surfaceCheck
+            blockMesh > log.blockMesh 2>&1
+            snappyHexMesh -overwrite > log.snappyHexMesh 2>&1
             checkMesh > log.checkMesh 2>&1
             tail -32 log.checkMesh
             grep -q "Mesh OK" log.checkMesh
-            potentialFoam -initialiseUBCs -noFunctionObjects > log.potentialFoam 2>&1
-            simpleFoam > log.simpleFoam 2>&1
+            topoSet > log.topoSet 2>&1
+            echo "FoamFile { version 2.0; format ascii; class dictionary; object decomposeParDict; } numberOfSubdomains 4; method scotch;" > system/decomposeParDict
+            decomposePar > log.decomposePar 2>&1
+            mpirun --allow-run-as-root --oversubscribe -np 4 simpleFoam -parallel > log.simpleFoam 2>&1
           '
       - name: Review computation and convergence
         if: always()
         run: |
           cd flusim/benchmark
           find . -type f -name 'log.*' | sort | while read -r log; do echo "$log"; tail -n 52 "$log" | cut -c1-175; done
-          grep "continuity errors" wedge/log.simpleFoam | head -20 || true
-          python3 -B tow12.py report
+          grep "continuity errors" sweepCase/log.simpleFoam | head -20 || true
+          python3 -B upwind12.py report
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -59,5 +62,4 @@ jobs:
             flusim/benchmark/**/log.*
             flusim/benchmark/**/postProcessing/
             flusim/benchmark/**/boundary
-            flusim/benchmark/wedge/*/U
             flusim/benchmark/**/*.json
