@@ -61,6 +61,12 @@ def prepare(case,grid,degrees,steps):
         t=path.read_text()
         t=re.sub(r'    farField [^\n]+','    sides { type empty; }',t)
         if path.name=='U':t=t.replace(foamcase.vector((-U,0,0)),foamcase.vector((U*cos(radians(degrees)),U*sin(radians(degrees)),0)))
+        # The upstream arc continues along BOTH sides to the downstream edge.
+        # Supply ambient turbulence only for incoming flux, including backflow.
+        if path.name in ('k','omega'):
+            value=re.search(r'internalField uniform ([^;]+);',t)[1]
+            cond='type inletOutlet; inletValue uniform '+value+'; value uniform '+value+';'
+            t=re.sub(r'(    (?:inlet|outlet) )\{[^}]+\}',r'\1{ '+cond+' }',t)
         if path.name=='k':t=re.sub(r'hull \{[^}]+\}','hull { type fixedValue; value uniform 1e-10; }',t)
         path.write_text(t.replace('nutkWallFunction','nutLowReWallFunction'))
     # Limit the explicit nonorthogonal diffusion correction in the far wake.

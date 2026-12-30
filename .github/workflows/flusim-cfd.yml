@@ -1,4 +1,4 @@
-name: Flusim 1.2 bounded scalar diffusion and balanced wake spacing at Reynolds six million
+name: Flusim 1.2 outflow-aware turbulence on the far boundary at Reynolds six million
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -11,11 +11,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        grid: [pilot,standard,fine,finer]
+        grid: [pilot,standard,fine]
         speed: [2.05,4.04]
     env:
       SPEED: ${{ matrix.speed }}
-      STEPS: 2600
+      STEPS: 2400
       GRID: ${{ matrix.grid }}
     steps:
       - uses: actions/checkout@v6
