@@ -9,7 +9,7 @@
 <link rel="canonical" href="https://fluidein.com/flusim/">
 <meta property="og:image" content="https://fluidein.com/flusim/surface.png">
 <meta property="og:title" content="Flusim · Test your AUV before sea trials">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%23032341' rx='8'/%3E%3Cpath d='M4 16 16 6h21l-7 7H16L4 23Z M5 26l12-10h12l-7 7h-5L5 33Z' fill='%23a8e8ff'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%22-12%20-12%20174%20166%22%3E%3Cg%20transform%3D%22translate(0%206)%20scale(1.25)%22%20fill-rule%3D%22evenodd%22%3E%3Cpath%20transform%3D%22translate(0%200)%22%20fill%3D%22%233046FF%22%20d%3D%22M0%2048V34C0%2015.22%2015.22%200%2034%200H52C34%2012%2035%2048%200%2048Z%22%2F%3E%3Cpath%20transform%3D%22translate(0%200)%22%20fill%3D%22%233046FF%22%20d%3D%22M0%2057C43%2057%2032%200%2080%200H120C120%2017.67%20105.67%2032%2088%2032H74C40%2032%2048%2081%200%2081Z%22%2F%3E%3Cpath%20transform%3D%22translate(0%200)%22%20fill%3D%22%233046FF%22%20d%3D%22M0%2090C52%2090%2044%2041%2074%2041H99C99%2058.12%2085.12%2072%2068%2072H63C45%2072%2048%20112%200%20112Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <style>
 :root{--ink:#081f39;--orange:#ff9738;--ice:#e4f3fe;--teal:#72e0d3;--pad:max(5.8vw,calc((100vw - 1600px)/2));font-family:"Segoe UI",Arial,Helvetica,sans-serif;color:var(--ink);background:#0c141c;scroll-behavior:smooth}
 *{box-sizing:border-box}
@@ -30,8 +30,9 @@ svg{display:block;flex:none}
 header,footer,.actions,nav,.brand,.subnav,.track,.features,.feature,.bottom,.link{display:flex;align-items:center}
 header,footer,.bottom{justify-content:space-between}
 header{height:clamp(83px,10vh,120px);gap:20px}
-.brand{gap:9px;font-weight:760;font-size:29px;letter-spacing:-1.55px;line-height:.98}
-.brand svg{width:38px;height:38px}
+.brand{gap:clamp(11px,1.1vw,18px);font-weight:600;font-size:clamp(18px,1.42vw,24px);letter-spacing:-.045em;line-height:1;flex:none}
+.brand svg{width:clamp(130px,11vw,174px);height:auto}
+header .brand span{padding-left:clamp(11px,1.1vw,18px);border-left:1px solid #10385845;line-height:1.22}
 nav{gap:clamp(22px,3vw,55px);font-size:14px;font-weight:600}
 nav a{position:relative;padding:13px 0}
 nav a:after{content:"";position:absolute;left:0;bottom:3px;height:2px;width:100%;background:#ea831f;transform:scaleX(0);transition:transform .22s;transform-origin:left}
@@ -70,6 +71,14 @@ h2{font-size:clamp(42px,4.5vw,78px);margin:18px 0 24px}
 .dive li:before{content:"0" counter(step);position:absolute;left:0;top:21px;letter-spacing:.08em;color:#8edbf5;font:14px Consolas,monospace}
 .dive b{font-size:18px;color:white;letter-spacing:-.025em;display:block;margin-bottom:4px}
 .dive .actions{margin-top:17px;gap:23px}
+.dive .explain{display:inline-flex;align-items:center;gap:9px;font-size:14px;font-weight:600;color:#b4ebff;margin-top:23px}
+.dive .explain:hover{text-decoration:underline;text-underline-offset:4px}
+#cfd-guide{scroll-margin-top:28px}
+#cfd-guide ol{padding-left:21px;line-height:1.55;color:#38536a}
+#cfd-guide li{padding-left:5px;margin-top:16px}
+#cfd-guide li::marker{font-weight:700;color:#184c78}
+#cfd-guide strong,#cfd-guide b{color:var(--ink);font-weight:600}
+#cfd-guide .command{display:block;background:#0c2338;color:#a5ebdc;padding:12px 15px;border-radius:8px;margin:14px 0;font-size:14px}
 .link{gap:10px;font-size:15px;font-weight:600;text-decoration:underline;text-underline-offset:5px;text-decoration-color:#ffffff72}
 .link:hover{color:#a9e9ff}
 .review{padding:70px var(--pad) 120px;color:#f4faff}
@@ -93,8 +102,7 @@ details a{font-weight:650;text-decoration:underline;text-underline-offset:3px;co
 code{background:#d5e5f1;padding:.1em .3em;border-radius:4px;overflow-wrap:anywhere}
 footer{gap:16px;flex-wrap:wrap;color:#d1e3ee;padding:36px var(--pad);font-size:14px}
 footer span{color:#99afc0}
-footer .brand{font-size:23px}
-footer .brand svg{width:30px}
+footer .brand{color:#fff}footer .brand svg{width:140px}
 @media(max-aspect-ratio: 3/2) and (min-width:981px){
  .start .photo{object-position:35% 50%}
  .start:before{background:linear-gradient(#eff8ff52,transparent 70%,#04254222 82%,#042542),linear-gradient(90deg,#f3faff73 23%,transparent 51%)}
@@ -119,7 +127,7 @@ footer .brand svg{width:30px}
 }
 @media(max-width:820px),(max-aspect-ratio: 6/5){
  :root{--pad:6vw}
- header{height:76px}header .brand{font-size:24px}header .brand svg{width:31px}
+ header{height:76px}header .brand{font-size:18px}header .brand svg{width:125px}
  #menu{display:flex;padding:8px 2px 8px 6px;border:0;background:transparent;color:inherit;cursor:pointer}
  nav{position:absolute;inset:73px var(--pad) auto;flex-direction:column;align-items:stretch;gap:0;background:#f8fcff;box-shadow:0 20px 55px #04254121;padding:12px 23px;border-radius:12px;z-index:2;font-size:16px}
  nav a:after,nav:not(.open){display:none}
@@ -139,6 +147,8 @@ footer .brand svg{width:30px}
  .review{padding-block:40px 80px}.faq{padding-block:70px;display:block}.faq>div+div{margin-top:38px}
 }
 @media(max-width:620px){
+ header{gap:8px}header .brand{font-size:16px;gap:9px}header .brand span{padding-left:9px}header .brand svg{width:clamp(94px,27vw,120px)}
+ .subnav{gap:7px}
  .subnav .btn{min-height:38px;font-size:13px;padding:0 15px}
  .start{min-height:max(822px,100svh)}
  .copy{margin-top:27px;padding-bottom:300px}.copy .actions{gap:9px;margin-top:23px}
@@ -153,20 +163,22 @@ footer .brand svg{width:30px}
  .review h2,.dive h2{font-size:10vw}summary{font-size:17px}
  footer span{order:3;flex-basis:100%;font-size:12px}
 }
+@media(min-width:366px){nav .small-autonomy{display:none}}
+@media(max-width:365px){.subnav .btn{display:none}}
 @media(max-width:375px){.feature small{display:none}.feature{min-height:71px}.subnav .btn{padding-inline:10px}.copy .btn{padding-inline:10px}.start .photo{height:49%}}
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*{transition:none!important;animation:none!important}.photo{transform:none!important}}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
- <symbol id="f" viewBox="0 0 38 36"><path fill="currentColor" d="M1 14 14 3h23L30 10H16L1 22ZM2 25 17 13h12l-7 7h-5L2 32Z"/><path d="M9 30 18 23h5L12 34Z" fill="#f58a29"/></symbol>
+ <symbol id="fluidein" viewBox="0 0 855 142"><g transform="translate(0 0) scale(1)"><g transform="translate(0 6) scale(1.25)" fill-rule="evenodd"><path transform="translate(0 0)" fill="#3046FF" d="M0 48V34C0 15.22 15.22 0 34 0H52C34 12 35 48 0 48Z"/><path transform="translate(0 0)" fill="#3046FF" d="M0 57C43 57 32 0 80 0H120C120 17.67 105.67 32 88 32H74C40 32 48 81 0 81Z"/><path transform="translate(0 0)" fill="#3046FF" d="M0 90C52 90 44 41 74 41H99C99 58.12 85.12 72 68 72H63C45 72 48 112 0 112Z"/></g><g transform="translate(198 0) scale(1)" fill-rule="evenodd"><path transform="translate(0 0)" fill="currentColor" d="M0 140V40C0 14 17 0 44 0H65C65 14 54 22 43 22C32 22 26 27 26 39H37C81 39 49 0 103 0V140H77V53C77 45 73 44 67 50C60 57 52 61 39 61H26V140Z"/><path transform="translate(121 0)" fill="currentColor" d="M0 39H26V94C26 110 34 118 49 118C64 118 73 110 73 94V39H99V95C99 124 79 142 49 142C19 142 0 124 0 95Z"/><path transform="translate(238 0)" fill="currentColor" d="M0 39H26V140H0ZM-1 27V19C-1 8.51 7.51 0 18 0H28V8C28 18.49 19.49 27 9 27Z"/><path transform="translate(278 0)" fill="currentColor" d="M107 0V89C107 121 86 142 53.5 142C23 142 0 120 0 89C0 59 21 37 50 37C63 37 73 42 81 50V0ZM54 60C37 60 26 72 26 89C26 107 37 119 54 119C70 119 82 107 82 89C82 72 70 60 54 60Z"/><path transform="translate(398 0)" fill="currentColor" d="M26 98C29 111 40 118 57 118H97C97 131 86 140 73 140H56C22 140 0 119 0 89C0 59 22 37 53 37C83 37 103 55 103 77C103 91 93 98 80 98ZM26 80H74C77 80 78 79 78 77C78 67 67 58 53 58C39 58 29 66 26 80Z"/><path transform="translate(514 0)" fill="currentColor" d="M0 39H26V140H0ZM-1 27V19C-1 8.51 7.51 0 18 0H28V8C28 18.49 19.49 27 9 27Z"/><path transform="translate(558 0)" fill="currentColor" d="M0 140V84C0 55 20 37 50 37C80 37 99 55 99 84V140H73V85C73 69 65 61 50 61C35 61 26 69 26 85V140Z"/></g></g></symbol>
 </defs></svg>
 <main>
 <section class="start" id="surface" aria-labelledby="headline">
 <img class="photo" id="ship" src="./surface.png" alt="" fetchpriority="high" width="1672" height="941">
 <header>
-<a href="#surface" class="brand"><svg aria-hidden="true"><use href="#f"/></svg>Flusim</a>
-<nav id="nav" aria-label="Main navigation"><a href="#surface">Overview</a><a href="#hull">Hull CFD</a><a href="#report">Performance</a><a href="#guide">Quick start</a></nav>
+<a href="#surface" class="brand" aria-label="Fluidein Flusim home"><svg aria-hidden="true" viewBox="0 0 855 142"><use href="#fluidein"/></svg><span>Flusim</span></a>
+<nav id="nav" aria-label="Main navigation"><a href="#surface">Overview</a><a href="#hull">Hull CFD</a><a href="#report">Performance</a><a href="#guide">Quick start</a><a class="small-autonomy" href="./simulator.html#control">Autonomy lab</a></nav>
 <div class="subnav"><a class="btn light" href="./simulator.html#control">Autonomy lab</a>
 <button id="menu" aria-controls="nav" aria-expanded="false" aria-label="Navigation"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button></div>
 </header>
@@ -195,6 +207,7 @@ footer .brand svg{width:30px}
 <li><b>Replay the mission</b>Load the results to apply the drag curve to forward motion. Compare the battery draw and route with your baseline.</li>
 </ol>
 <div class="actions"><a class="btn" href="./simulator.html#cfd">Import a hull</a><a class="link" href="./Flusim-OpenFOAM.zip" download>Download solver kit</a></div>
+<a class="explain" href="#cfd-guide"><svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="9" cy="9" r="8"/><path d="M9 5v1.5M9 8.4V13"/></svg>How CFD works</a>
 </article>
 </section>
 <section class="review" id="report" aria-labelledby="results">
@@ -209,16 +222,34 @@ footer .brand svg{width:30px}
 <div>
 <details open><summary>Can I start without a model?</summary><p>Yes. <a href="./simulator.html">Launch the simulator</a> and run the default mission. Open Report to see the result and save a PDF. To try the hull workflow, open <a href="./simulator.html#cfd">Hull CFD</a> and select Load sample GLB.</p></details>
 <details><summary>Which models work?</summary><p>Use one closed, outward-facing static mesh under 32 MiB. Choose a length of 0.5–6 m and beam of 0.08–1 m. Check the scale and forward axis. Mass, buoyancy, control surfaces and thruster settings are separate inputs. Your model stays on your computer.</p></details>
-<details><summary>How do I run the solver?</summary><p>Extract the <a href="./Flusim-OpenFOAM.zip" download>solver kit</a> on Linux or WSL with Python 3.9+ and OpenFOAM.com v2606 installed. Activate OpenFOAM, run <code>python3 serve.py</code> in the extracted folder and open the local address it prints. Use Hull CFD there for direct runs. On this website, export the case ZIP, run it as described in the kit and open the resulting <code>results.json</code> with the same model and fluid settings. The website provides no cloud compute.</p></details>
-<details><summary>What do the results cover?</summary><p>Flusim models six degrees of freedom. The optional steady, fully submerged hull study replaces the forward resistance curve. Wake deficit and turbulence are centreline diagnostics. Fin loads and propeller inflow are modelled separately. The sample report uses the default physics. This early release still needs a complete solver run, mesh refinement checks and independent trials for your vehicle.</p></details>
+<details id="cfd-guide"><summary>How do I run a CFD study?</summary>
+<p>The browser checks your hull and prepares the case. OpenFOAM runs on your computer. The website never sends your model to a cloud solver.</p>
+<ol>
+<li><strong>Set a baseline.</strong> In <a href="./simulator.html#cfd">Hull CFD</a>, select a closed model, check its units and forward axis, then choose <b>Apply geometry only</b>. Run the mission and save its report for comparison.</li>
+<li><strong>Prepare a speed sweep.</strong> Return to Hull CFD. Choose 2–12 increasing speeds relative to the water that cover your mission. <b>Export case.zip</b> saves the hull surface and test settings.</li>
+<li><strong>Solve locally.</strong> Extract the <a href="./Flusim-OpenFOAM.zip" download>solver kit</a> on Linux or WSL with Python 3.9+ and OpenFOAM.com v2606 installed. Put <code>case.zip</code> alongside <code>run.py</code>. In a terminal with OpenFOAM activated, run the following command from that folder.
+<code class="command">python3 run.py case.zip</code>
+The runner meshes the submerged hull once. At each speed it calculates pressure and viscous drag, then samples velocity and turbulence at 19 points behind the stern.</li>
+<li><strong>Use the results.</strong> After all speeds pass the numerical checks, select <b>Open results.json</b> with the original hull and water settings. Review the curves. Choose <b>Apply CFD &amp; reset</b> and repeat the same mission. Compare energy use, speed and tracking error against the baseline.</li>
+</ol>
+<p><strong>To run from a local dashboard</strong>, activate OpenFOAM and run <code>python3 serve.py</code> in the solver kit folder. Open the printed local address and select <b>Run OpenFOAM</b> under Hull CFD. This option handles case transfer for you.</p>
+</details>
+<details><summary>Which CFD results affect the mission?</summary>
+<p>Flusim interpolates the drag coefficient at the current forward speed through water. This replaces the baseline forward resistance and affects the thrust and power needed to hold speed. Beyond the tested range it uses the nearest coefficient. Reverse uses the original model.</p>
+<p>The steady k–ω SST study predicts wake deficit and estimates turbulence intensity. These describe downstream flow. Fin forces and propeller inflow are separate models. The sample report uses the default physics. This early release still needs a full solver run, mesh refinement checks and independent trials for your vehicle.</p></details>
 </div>
 </section>
 </main>
-<footer><a class="brand" href="#surface"><svg aria-hidden="true"><use href="#f"/></svg>Flusim</a><span>Autonomous underwater vehicle simulation &nbsp;·&nbsp; v0.8</span><a href="https://fluidein.com/">By Fluidein</a></footer>
+<footer><a class="brand" href="https://fluidein.com/" aria-label="Fluidein home"><svg aria-hidden="true" viewBox="0 0 855 142"><use href="#fluidein"/></svg></a><span>Flusim &nbsp;·&nbsp; Autonomous underwater vehicle simulation &nbsp;·&nbsp; v0.8</span><a href="#surface">Back to top</a></footer>
 <script>
 (()=>{
 const el=id=>document.getElementById(id),menu=el('menu'),nav=el('nav');
 function toggle(open){menu.setAttribute('aria-expanded',String(open));nav.classList.toggle('open',open)}
+function showGuide(){
+ if(location.hash==='#cfd-guide')el('cfd-guide').open=true;
+}
+document.querySelector('.explain').addEventListener('click',()=>{el('cfd-guide').open=true});
+window.addEventListener('hashchange',showGuide);showGuide();
 menu.onclick=()=>toggle(!nav.classList.contains('open'));
 nav.onclick=()=>toggle(false);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&nav.classList.contains('open')){toggle(false);menu.focus()}});
