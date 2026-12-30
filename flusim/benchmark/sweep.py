@@ -54,6 +54,34 @@ def mesh_quality(log, boundary, meta):
     return mesh
 
 
+def check_attainment(log, mesh):
+    """Screen the final mesh, including every moving and fixed appendage."""
+    run.surface_resolution(log, mesh)
+    levels = mesh['levelCounts']
+    layers = {}
+    for patch,target in mesh['patchTargets'].items():
+        # The last table reports actual mean coverage and physical thickness.
+        # Earlier tables can report requested levels only.
+        pattern = (r'(?m)^[ \t]*'+re.escape(patch)+r'[ \t]+(\d+)[ \t]+(\d+)'
+                   r'[ \t]+('+run.NUM+r')[ \t]+('+run.NUM+r')[ \t]+('+run.NUM+r')[ \t]*$')
+        hits = re.findall(pattern,log)
+        require(hits,'Missing final layer coverage for '+patch)
+        faces,goal,avg,thickness,pct = map(float,hits[-1])
+        require(faces>=20 and goal==3 and .5*goal<=avg<=goal and thickness>0
+                and math.isfinite(thickness) and 50<=pct<=150,
+                'Insufficient layer count or thickness on '+patch)
+        n = sum(count for level,count in levels.items() if level>=target['level'])
+        require(n>=mesh['patchFaces'][patch]/4,
+                f"{patch} requested level {target['level']} has too few cells. Check snappyHexMesh limits")
+        layers[patch]=dict(reportedFaces=int(faces),targetLayers=int(goal),meanLayers=avg,
+                           meanThicknessM=thickness,thicknessPercent=pct)
+    if 'diskTarget' in mesh:
+        d=mesh['diskTarget']
+        cells=sum(count for level,count in levels.items() if level>=d['level'])
+        require(cells>=.5*d['expectedCells'],'Actuator zone did not reach its refinement target')
+    mesh['patchLayers']=layers
+
+
 def check_wall(post, steps, names):
     stats = {}
     path = run.monitor(post/'wall', 'yPlus.dat')
@@ -99,6 +127,7 @@ def analyse(case, job, row, meta, mesh, log, steps, version):
         require(count >= 20 and .65 <= volume/disk['targetVolume'] <= 1.35,
                 'Unresolved disk. Use a finer mesh or inspect cylinder selection')
         quality.update(diskCells=count, diskVolume=volume, targetDiskVolume=disk['targetVolume'])
+        quality['diskCountFraction']=count/mesh['diskTarget']['expectedCells']
         thrust = disk['thrustN']
     load_limit = 1000*(.5*job['rho']*job['area']*row['speed']**2+thrust)
     require(size <= load_limit and math.hypot(*mw) <= load_limit*job['length'],
@@ -129,7 +158,8 @@ def analyse(case, job, row, meta, mesh, log, steps, version):
             'Pressure and viscous components differ from the combined force')
     return {**row, 'forceN':f, 'momentNm':transform(back, mw),
             'pressureForceN':fp, 'viscousForceN':fv,
-            'propellerThrustN':thrust, 'iterations':steps, 'quality':quality, 'mesh':mesh}
+            'propellerThrustN':thrust, 'iterations':steps, 'quality':quality, 'mesh':mesh,
+            **({'advanceRatio':disk['advanceRatio'], 'effectiveKt':disk['effectiveKt']} if disk else {})}
 
 
 def solve(case, job, row, meta, steps, version, timeout):
@@ -139,9 +169,10 @@ def solve(case, job, row, meta, steps, version, timeout):
     require('Surface is closed' in surface and 'Surface is not self-intersecting' in surface,
             'Overlapping or open assembly. Inspect hinge clearance and log.surfaceCheck')
     execute(case, timeout, 'blockMesh')
-    execute(case, timeout, 'snappyHexMesh', '-overwrite')
+    snappy = execute(case, timeout, 'snappyHexMesh', '-overwrite')
     check = execute(case, timeout, 'checkMesh')
     mesh = mesh_quality(check, (case/'constant/polyMesh/boundary').read_text(), meta)
+    check_attainment(snappy,mesh)
     if meta['disk']:
         execute(case, timeout, 'topoSet')
     log = execute(case, timeout, 'simpleFoam')
@@ -179,7 +210,7 @@ def identity(archive, mode, steps, version, preparing, momentum=DEFAULT_MOMENTUM
 
 def batch(args):
     job, sweep, blobs, geom = read_sweep(args.archive)
-    mode = 'pilot' if args.pilot else 'fine' if args.fine else 'standard'
+    mode = 'pilot' if args.pilot else 'fine' if args.fine else 'finer' if getattr(args,'finer',False) else 'standard'
     version = os.environ.get('WM_PROJECT_VERSION', '').lstrip('v') if not args.prepare else None
     require(100 <= args.iterations <= 10000 and 1 <= args.limit <= MAX_ROWS,
             'Use 100–10000 iterations and a limit between 1 and 128')
@@ -266,7 +297,11 @@ def batch(args):
             return
         require(len(completed) == len(rows), 'Incomplete table')
         physics = {k:job[k] for k in ('rho','nu','area','length','diameter')}
-        physics.update(momentOrigin=[0,0,0], frame='FLU', inletIntensity=.01, mixingLength=.07*job['diameter'])
+        env = job.get('environment', {})
+        physics.update(momentOrigin=[0,0,0], frame='FLU', inletIntensity=env.get('inletIntensity', .01),
+                       mixingLength=env.get('lengthScaleM', .07*job['diameter']))
+        if env:
+            physics['environment'] = env
         output = {'schema':'flusim.foam.database.v1', 'status':'accepted', 'jobId':job['jobId'],
                   'stlSha256':job['stlSha256'], 'archiveSha256':key['archiveSha256'],
                   'solver':{'name':'simpleFoam','distribution':'OpenFOAM.com','version':version,
@@ -303,6 +338,7 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--pilot',action='store_true')
     group.add_argument('--fine',action='store_true')
+    group.add_argument('--finer',action='store_true',help='additional high-cost grid at 12 base cells per hull length')
     try:
         batch(parser.parse_args())
     except (ValueError, OSError, RuntimeError, OverflowError, BadZipFile, EOFError,

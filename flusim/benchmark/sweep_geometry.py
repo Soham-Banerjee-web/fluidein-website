@@ -134,6 +134,9 @@ def read_sweep(path):
         require(job.get('autoRefine', False) is False, 'Use separate standard and fine sweeps for mesh comparison')
         require(type(sweep) is dict and sweep.get('schema') == 'flusim.foam.sweep.v1',
                 'Invalid sweep manifest')
+        if job.get('environment') is not None:
+            from foamcase import environment
+            environment(job)
         for key, a, b in (('length', .49999, 6.00001), ('diameter', .07999, 1.00001),
                           ('rho', 800, 1300), ('nu', 1e-7, 2e-5), ('area', .001, 1)):
             require(num(job.get(key), a, b), 'Invalid '+key)
@@ -175,6 +178,8 @@ def read_sweep(path):
         require(all(not row[k] or k in available for k in set(HINGES.values())),
                 'Nonzero control without matching moving part')
         require(not row['rpm'] or prop is not None, 'Nonzero RPM requires a disk specification')
+        if prop is not None:
+            disk_coefficient(prop, row, job)
         key = tuple(row[k] for k in FIELDS)
         require(key not in seen, f'Duplicate condition {i+1}')
         seen.add(key)
@@ -183,6 +188,44 @@ def read_sweep(path):
     # Reject non-standard JSON constants even in optional provenance fields.
     json.dumps([job, sweep], allow_nan=False)
     return job, sweep, blobs, geom
+
+
+def disk_coefficient(prop, row, job):
+    """Axial advance ratio, optional linear Kt table and empirical Re correction."""
+    curve = prop.get('ktCurve')
+    exponent = prop.get('reynoldsExponent', 0)
+    require(num(exponent, -1, 1), 'Invalid Reynolds exponent')
+    if exponent:
+        require(num(prop.get('refNu'), 1e-7, 2e-5) and num(job.get('nu'), 1e-7, 2e-5),
+                'Supply reference and fluid kinematic viscosity in m2/s')
+    if curve is not None:
+        require(type(curve) is list and 2 <= len(curve) <= 128, 'Expected 2 to 128 Kt rows')
+        for i, item in enumerate(curve):
+            require(type(item) is list and len(item) == 2 and num(item[0], 0, 20)
+                    and num(item[1], .0001, 1), 'Invalid advance ratio or Kt')
+            if i:
+                require(item[0] > curve[i-1][0] and item[1] <= curve[i-1][1],
+                        'J must increase and Kt must not increase')
+            else:
+                require(item[0] == 0 and abs(item[1]-prop['kt']) < 1e-9,
+                        'First point must be J=0 at the static Kt')
+    kt = prop['kt']
+    if not row['rpm']:
+        return None, kt
+    axial = row.get('speed', 0)*math.cos(math.radians(row.get('alphaDeg', 0)))*math.cos(math.radians(row.get('betaDeg', 0)))
+    advance = axial/(row['rpm']/60*prop['diameter'])
+    if curve is not None:
+        require(0 <= advance <= curve[-1][0],
+                f'Advance ratio J={advance:g} outside the supplied Kt range [0,{curve[-1][0]}]')
+        for (a, x), (b, y) in zip(curve, curve[1:]):
+            if advance <= b:
+                kt = x+(y-x)*(advance-a)/(b-a)
+                break
+    if exponent:
+        # At the same shaft speed and diameter Re / Re_ref = nu_ref / nu.
+        kt *= (prop['refNu']/job['nu'])**exponent
+    require(num(kt, .0001, 1), 'Corrected disk Kt outside supported range')
+    return advance, kt
 
 
 def disk_source(case, prop, row, matrix, job, meta, boxes):
@@ -196,8 +239,10 @@ def disk_source(case, prop, row, matrix, job, meta, boxes):
         return [transform(matrix, (center[0]+offset, *center[1:])) for offset in (-half, half)]
     p, q = ends(t/2)
     a, b = ends(.7*d)
-    level = max(meta['surfaceLevel'], math.ceil(math.log2(
-        (meta['targetSurfaceCell']*2**meta['surfaceLevel']) / min(d/10, t/2.5))))
+    # Keep the octree level fixed across the sweep's background meshes.
+    # This prevents a finer background from silently coarsening the disk.
+    size0 = meta['targetSurfaceCell']*2**meta['surfaceLevel']
+    level = max(meta['surfaceLevel']+1, math.ceil(math.log2((L/5) / min(d/16, t/4))))
     require(level <= 9, 'Disk too small for supported mesh. Use a larger disk or finer starting grid')
     # Reject any part whose body-aligned box enters the disk envelope.
     for name, (low, high) in boxes.items():
@@ -205,7 +250,8 @@ def disk_source(case, prop, row, matrix, job, meta, boxes):
             continue
         gap = math.hypot(*(max(0,low[i]-center[i],center[i]-high[i]) for i in (1,2)))
         require(gap > r, name+' overlaps disk envelope. Remove solid rotor or adjust disk')
-    thrust = prop['kt']*job['rho']*(row['rpm']/60)**2*d**4
+    advance, kt = disk_coefficient(prop, row, job)
+    thrust = kt*job['rho']*(row['rpm']/60)**2*d**4
     su = transform(matrix, (-thrust/job['rho'], 0, 0))
     write(case/'system/topoSetDict', f"""
 actions
@@ -236,6 +282,8 @@ diskMomentum
 }}
 """)
     disk = {'thickness':t, 'targetVolume':volume, 'level':level, 'thrustN':thrust,
+            'targetCell':size0/2**level,
+            'advanceRatio':advance, 'effectiveKt':kt,
             'kinematicSource':su}
     return disk, f"""
     diskZone
@@ -265,6 +313,7 @@ def prepare(case, job, sweep, blobs, geom, row, mode, steps):
     patches = ['hull']
     combined = bytearray(84)
     extra_geometry, extra_regions, extra_surfaces, extra_layers = '', '', '', ''
+    targets = {}
     for name, blob in blobs.items():
         turn = hinge(parts.get(name), row)
         if name != 'hull':
@@ -280,12 +329,26 @@ def prepare(case, job, sweep, blobs, geom, row, mode, steps):
         max_z = max(max_z, abs(low[2]), abs(high[2]))
         if name == 'hull':
             meta = write_mesh(case, job, data, geom, steps, mode, assembly=True)
+            base = meta['surfaceLevel']
+            meta['surfaceLevel'] += 1
+            meta['targetSurfaceCell'] *= .5
+            targets['hull'] = {'level':base+1, 'cell':meta['targetSurfaceCell']}
+            # Resolve the boundary and a collar without refining the entire
+            # wake box to the near-wall spacing.
+            extra_regions += ('        hull { mode distance; levels (('
+                              +scalar(2.5*meta['targetSurfaceCell'])+' '+str(base+1)+')); }\n')
         else:
             patch = 'part_'+name
             patches.append(patch)
             (tri/(patch+'.stl')).write_bytes(data)
-            # Refine small appendages one extra level on the surface.
+            # A distance band follows both sides of a rotated appendage,
+            # including its tip and leading/trailing edges.
             level = meta['surfaceLevel']+1
+            cell = meta['targetSurfaceCell']/2
+            targets[patch] = {'level':level,'cell':cell}
+            extra_regions += (f'        {patch} {{ mode distance; levels (('
+                              +scalar(2.5*cell)+' '+str(level)+') ('
+                              +scalar(6*cell)+' '+str(level-1)+')); }\n')
             extra_geometry += f'    {patch}.stl {{ type triSurfaceMesh; name {patch}; }}\n'
             extra_surfaces += f'        {patch} {{ level ({level} {level}); patchInfo {{ type wall; }} }}\n'
             extra_layers += f' {patch} {{ nSurfaceLayers 3; }}'
@@ -299,8 +362,13 @@ def prepare(case, job, sweep, blobs, geom, row, mode, steps):
         extra_geometry += zone
         extra_regions += region
         stern = min(stern, transform(matrix, sweep['propeller']['center'])[0]-sweep['propeller']['diameter'])
+        meta['diskTarget']={'level':disk['level'],'cell':disk['targetCell'],
+                            'expectedCells':disk['targetVolume']/disk['targetCell']**3}
+    meta['patchTargets'] = targets
     path = case/'system/snappyHexMeshDict'
     text = path.read_text()
+    text = replace(text, f'hull {{ level ({base} {base});',
+                   f'hull {{ level ({base+1} {base+1});')
     text = replace(text, '    wakeBox\n', extra_geometry+'    wakeBox\n')
     text = replace(text, '        wakeBox { mode', extra_regions+'        wakeBox { mode')
     text = replace(text, '        hull { level', extra_surfaces+'        hull { level')
