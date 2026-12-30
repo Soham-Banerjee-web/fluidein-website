@@ -1,4 +1,4 @@
-name: Flusim 1.2 fin validation at Reynolds six million
+name: Flusim 1.2 SUBOFF independent wall spacing sensitivity
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -7,25 +7,27 @@ permissions:
 jobs:
   tow-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        grid: [pilot,standard,fine]
-        speed: [2.05,4.04]
+        grid: [30,70]
+        speed: [1,4]
     env:
       SPEED: ${{ matrix.speed }}
-      STEPS: 1800
+      STEPS: 1650
       GRID: ${{ matrix.grid }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           sparse-checkout: flusim/benchmark
-      - name: Build sharp trailing-edge C grid
+      - name: Build public SUBOFF benchmark
         run: |
           cd flusim/benchmark
-          python3 -B section12.py make
+          sed "s/desired=2\*50\*/desired=2*$GRID*/" axis.py > wallaxis.py
+          cp wallaxis.py axis.py
+          GRID=fine python3 -B tow12.py make
       - name: OpenFOAM.com v2606
         run: |
           cd flusim/benchmark
@@ -33,7 +35,10 @@ jobs:
             source /usr/lib/openfoam/openfoam2606/etc/bashrc
             set -e
             command -v simpleFoam
-            cd section
+            cd wedge
+            surfaceCheck -checkSelfIntersection hull.stl > log.surfaceCheck 2>&1
+            grep -q "Surface is closed" log.surfaceCheck
+            grep -q "Surface is not self-intersecting" log.surfaceCheck
             checkMesh > log.checkMesh 2>&1
             tail -32 log.checkMesh
             grep -q "Mesh OK" log.checkMesh
@@ -45,8 +50,8 @@ jobs:
         run: |
           cd flusim/benchmark
           find . -type f -name 'log.*' | sort | while read -r log; do echo "$log"; tail -n 52 "$log" | cut -c1-175; done
-          grep "continuity errors" section/log.simpleFoam | head -20 || true
-          python3 -B section12.py report
+          grep "continuity errors" wedge/log.simpleFoam | head -20 || true
+          GRID=fine python3 -B tow12.py report
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -56,5 +61,5 @@ jobs:
             flusim/benchmark/**/log.*
             flusim/benchmark/**/postProcessing/
             flusim/benchmark/**/boundary
-            flusim/benchmark/section/*/U
+            flusim/benchmark/wedge/*/U
             flusim/benchmark/**/*.json
