@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#e2f2fd">
 <title>Flusim · AUV simulation and hull CFD by Fluidein</title>
-<meta name="description" content="Simulate underwater missions in six degrees of freedom. Test a custom AUV hull with local OpenFOAM and review energy, navigation and control response in Flusim.">
+<meta name="description" content="Test underwater missions in Flusim. Explore a solved OpenFOAM hull study or run your own to compare drag, fin loads, thruster response and battery use.">
 <link rel="canonical" href="https://fluidein.com/flusim/">
 <meta property="og:image" content="https://fluidein.com/flusim/surface.png">
 <meta property="og:title" content="Flusim · Test your AUV before sea trials">
@@ -73,6 +73,10 @@ h2{font-size:clamp(42px,4.5vw,78px);margin:18px 0 24px}
 .dive .actions{margin-top:17px;gap:23px}
 .dive .explain{display:inline-flex;align-items:center;gap:9px;font-size:14px;font-weight:600;color:#b4ebff;margin-top:23px}
 .dive .explain:hover{text-decoration:underline;text-underline-offset:4px}
+.dive .study-links{display:flex;align-items:baseline;flex-wrap:wrap;gap:12px 23px;margin-top:22px}
+.dive .study-links .explain{margin-top:0}
+.dive .study-links .link{font-size:14px}
+.faq .downloads{display:grid;gap:18px;justify-items:start}
 #cfd-guide{scroll-margin-top:28px}
 #cfd-guide ol{padding-left:21px;line-height:1.55;color:#38536a}
 #cfd-guide li{padding-left:5px;margin-top:16px}
@@ -183,7 +187,7 @@ footer .brand{color:#fff}footer .brand svg{width:140px}
 <button id="menu" aria-controls="nav" aria-expanded="false" aria-label="Navigation"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button></div>
 </header>
 <div class="copy">
-<p class="kicker">Early access &nbsp;·&nbsp; v0.8</p>
+<p class="kicker">Early access &nbsp;·&nbsp; v0.9</p>
 <h1 id="headline">Test your AUV<br>before sea trials.</h1>
 <p class="lead">Bring your hull, plan an underwater mission, and see how ocean currents affect your route and battery life.</p>
 <div class="actions"><a class="btn" href="./simulator.html">Launch Flusim</a><a class="btn light" href="./simulator.html#example">View sample report</a></div>
@@ -200,47 +204,53 @@ footer .brand{color:#fff}footer .brand svg{width:140px}
 <section class="dive" id="hull" aria-labelledby="custom">
 <img class="photo" id="sub" alt="" src="./below.png" width="1672" height="941">
 <article><p class="kicker">Hull hydrodynamics</p>
-<h2 id="custom">How much drag<br>does your hull add?</h2>
+<h2 id="custom">How does flow<br>affect control?</h2>
 <ol>
-<li><b>Inspect the hull</b>Drop in a closed FBX or GLB mesh. Check its scale, nose direction and dimensions in the 3D preview.</li>
-<li><b>Run OpenFOAM locally</b>Choose the test speeds. Use the solver kit to compute drag and sample velocity and turbulence at 19 points in the wake.</li>
-<li><b>Replay the mission</b>Load the results to apply the drag curve to forward motion. Compare the battery draw and route with your baseline.</li>
+<li><b>Start with a solved hull</b>Explore the 2.30 m survey hull at five speeds. OpenFOAM results are ready to inspect in your browser.</li>
+<li><b>Test local flow</b>Choose whether the flow around the hull affects the fins and thrusters. Select <strong>Apply CFD &amp; reset</strong>, then run the mission.</li>
+<li><b>Compare the runs</b>Repeat the route with local flow off. Compare actuator loads, tracking error and battery use while keeping the same drag curve.</li>
 </ol>
-<div class="actions"><a class="btn" href="./simulator.html#cfd">Import a hull</a><a class="link" href="./Flusim-OpenFOAM.zip" download>Download solver kit</a></div>
-<a class="explain" href="#cfd-guide"><svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="9" cy="9" r="8"/><path d="M9 5v1.5M9 8.4V13"/></svg>How CFD works</a>
+<div class="actions"><a class="btn" href="./simulator.html#study">Open solved example</a><a class="link" href="./comparison.html">Read the comparison</a></div>
+<div class="study-links"><a class="explain" href="#cfd-guide"><svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="9" cy="9" r="8"/><path d="M9 5v1.5M9 8.4V13"/></svg>How CFD works</a><a class="link" href="./simulator.html#cfd">Import your hull</a><a class="link" href="./Flusim-OpenFOAM.zip" download>Download solver kit</a></div>
 </article>
 </section>
 <section class="review" id="report" aria-labelledby="results">
 <p class="kicker">Interactive sample &nbsp;·&nbsp; Simulated mission</p>
 <div class="topline"><div><h2 id="results">Inside the mission.</h2>
-<p>Select a system on the vehicle to check its performance. The full report includes the route, power history and control response.</p></div>
+<p>This sample uses the default vehicle without CFD. Select a system to inspect it, or open the full report to review the route and replay power draw and actuator loads.</p></div>
 <a class="btn" href="./simulator.html#example">Open full report</a></div>
 <iframe src="./simulator.html#preview" title="Interactive systems report for a simulated mission with the default vehicle" loading="lazy" id="sample"></iframe>
 </section>
 <section class="faq" id="guide" aria-labelledby="guide-title">
-<div><p class="kicker">Quick start</p><h2 id="guide-title">Run your first test.</h2><a class="link" href="./demo.glb" download>Download sample GLB</a></div>
+<div><p class="kicker">Quick start</p><h2 id="guide-title">Run your first test.</h2><div class="downloads"><a class="link" href="./demo.glb" download>Download sample GLB</a><a class="link" href="./Flusim-OpenFOAM.zip" download>Download solver kit</a></div></div>
 <div>
-<details open><summary>Can I start without a model?</summary><p>Yes. <a href="./simulator.html">Launch the simulator</a> and run the default mission. Open Report to see the result and save a PDF. To try the hull workflow, open <a href="./simulator.html#cfd">Hull CFD</a> and select Load sample GLB.</p></details>
+<details open><summary>Can I start without a model?</summary><p>Yes. <a href="./simulator.html">Launch the simulator</a> and run the default mission. Open Report to inspect the results and save a PDF.</p>
+<p>To try CFD without installing OpenFOAM, <a href="./simulator.html#study">open the solved example</a>. Review the five speeds, select <b>Apply CFD &amp; reset</b>, then start the mission. The example uses one mesh. The <a href="./comparison.html">comparison study</a> shows how the different flow settings affect the same vehicle.</p></details>
 <details><summary>Which models work?</summary><p>Use one closed, outward-facing static mesh under 32 MiB. Choose a length of 0.5–6 m and beam of 0.08–1 m. Check the scale and forward axis. Mass, buoyancy, control surfaces and thruster settings are separate inputs. Your model stays on your computer.</p></details>
 <details id="cfd-guide"><summary>How do I run a CFD study?</summary>
 <p>The browser checks your hull and prepares the case. OpenFOAM runs on your computer. The website never sends your model to a cloud solver.</p>
 <ol>
 <li><strong>Set a baseline.</strong> In <a href="./simulator.html#cfd">Hull CFD</a>, select a closed model, check its units and forward axis, then choose <b>Apply geometry only</b>. Run the mission and save its report for comparison.</li>
-<li><strong>Prepare a speed sweep.</strong> Return to Hull CFD. Choose 2–12 increasing speeds relative to the water that cover your mission. <b>Export case.zip</b> saves the hull surface and test settings.</li>
-<li><strong>Solve locally.</strong> Extract the <a href="./Flusim-OpenFOAM.zip" download>solver kit</a> on Linux or WSL with Python 3.9+ and OpenFOAM.com v2606 installed. Put <code>case.zip</code> alongside <code>run.py</code>. In a terminal with OpenFOAM activated, run the following command from that folder.
+<li><strong>Choose the test speeds.</strong> Return to Hull CFD and enter 2–12 increasing speeds that cover the vehicle’s forward speed through water. Select <b>Automatic mesh refinement</b> if you want to compare successive meshes. Choose <b>Export case.zip</b>.</li>
+<li><strong>Solve locally.</strong> Extract the <a href="./Flusim-OpenFOAM.zip" download>solver kit</a> on Linux or WSL with Python 3.9+ and OpenFOAM.com v2412 or v2606 installed. Put <code>case.zip</code> alongside <code>run.py</code>. In a terminal with OpenFOAM activated, run the following command from that folder.
 <code class="command">python3 run.py case.zip</code>
-The runner meshes the submerged hull once. At each speed it calculates pressure and viscous drag, then samples velocity and turbulence at 19 points behind the stern.</li>
-<li><strong>Use the results.</strong> After all speeds pass the numerical checks, select <b>Open results.json</b> with the original hull and water settings. Review the curves. Choose <b>Apply CFD &amp; reset</b> and repeat the same mission. Compare energy use, speed and tracking error against the baseline.</li>
+The runner calculates pressure and viscous drag. It samples the wake at 19 points and estimates local flow at 17 positions near the fins and thrusters.</li>
+<li><strong>Inspect the results.</strong> Once the sweep passes the numerical checks, select <b>Open results.json</b> with the original hull and water settings. Review the drag curve, mesh history and probe locations. Choose <b>Apply CFD &amp; reset</b> and repeat the mission.</li>
 </ol>
 <p><strong>To run from a local dashboard</strong>, activate OpenFOAM and run <code>python3 serve.py</code> in the solver kit folder. Open the printed local address and select <b>Run OpenFOAM</b> under Hull CFD. This option handles case transfer for you.</p>
 </details>
+<details><summary>What does automatic mesh refinement check?</summary>
+<p>The solver repeats the speed sweep on up to three increasingly fine meshes. It compares drag, wake deficit, turbulence intensity and local velocity between successive meshes. More cells require more time and memory.</p>
+<p>If changes still exceed the limits at the final level, the runner withholds <code>results.json</code>. Inspect <code>refinement.json</code> and the local logs. These checks measure sensitivity to the grid. Independent tow or sea trials are needed to assess accuracy for a real vehicle.</p></details>
 <details><summary>Which CFD results affect the mission?</summary>
-<p>Flusim interpolates the drag coefficient at the current forward speed through water. This replaces the baseline forward resistance and affects the thrust and power needed to hold speed. Beyond the tested range it uses the nearest coefficient. Reverse uses the original model.</p>
-<p>The steady k–ω SST study predicts wake deficit and estimates turbulence intensity. These describe downstream flow. Fin forces and propeller inflow are separate models. The sample report uses the default physics. This early release still needs a full solver run, mesh refinement checks and independent trials for your vehicle.</p></details>
+<p>Flusim interpolates the drag coefficient at the current forward speed through water. At positive speeds outside the sweep it uses the nearest coefficient and disables local flow corrections. Reverse uses the original model.</p>
+<p>Choose <b>Use local flow at fins and thrusters</b> to update fin loads and thrust as the vehicle moves within the tested speed range. The simulator uses the precomputed flow near each actuator. Check that the probe locations match your vehicle. Clear this option to compare against drag alone.</p>
+<p>Select <b>Add synthetic velocity fluctuations</b> to vary the local flow using turbulence estimates from the steady solver. Clear it to use mean inflow only. The steady study excludes propeller wash and transient wakes.</p>
+<p>In Report, replay the saved samples to inspect inflow and effectiveness. Fin factors compare dynamic pressure with undisturbed flow. Thruster factors compare thrust at the same shaft speed.</p></details>
 </div>
 </section>
 </main>
-<footer><a class="brand" href="https://fluidein.com/" aria-label="Fluidein home"><svg aria-hidden="true" viewBox="0 0 855 142"><use href="#fluidein"/></svg></a><span>Flusim &nbsp;·&nbsp; Autonomous underwater vehicle simulation &nbsp;·&nbsp; v0.8</span><a href="#surface">Back to top</a></footer>
+<footer><a class="brand" href="https://fluidein.com/" aria-label="Fluidein home"><svg aria-hidden="true" viewBox="0 0 855 142"><use href="#fluidein"/></svg></a><span>Flusim &nbsp;·&nbsp; Autonomous underwater vehicle simulation &nbsp;·&nbsp; v0.9</span><a href="#surface">Back to top</a></footer>
 <script>
 (()=>{
 const el=id=>document.getElementById(id),menu=el('menu'),nav=el('nav');
