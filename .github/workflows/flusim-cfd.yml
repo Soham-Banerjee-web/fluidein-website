@@ -1,63 +1,27 @@
-name: Flusim control surface database v1
+name: Flusim solver diagnostics
 on:
   push:
     branches: [flusim/cfd-validation-09]
 permissions:
   contents: read
+  actions: read
 jobs:
-  tow-test:
+  reprocess:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        grid: [0,1]
-        speed: [1.5]
-    env:
-      SPEED: ${{ matrix.speed }}
-      STEPS: 900
-      GRID: ${{ matrix.grid }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           sparse-checkout: flusim/benchmark
-      - name: Prepare public GLB cases
-        run: |
-          cd flusim/benchmark
-          python3 -B assembly.py make
-      - name: OpenFOAM.com v2606
-        run: |
-          cd flusim/benchmark
-          docker run -e GRID --rm --entrypoint /bin/bash --volume "$PWD:/study" --workdir /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c '
-            source /usr/lib/openfoam/openfoam2606/etc/bashrc
-            set -e
-            command -v simpleFoam
-            cd sweepCase
-            surfaceCheck -checkSelfIntersection constant/triSurface/assembly.stl > log.surfaceCheck 2>&1
-            grep -q "Surface is not self-intersecting" log.surfaceCheck
-            blockMesh > log.blockMesh 2>&1
-            snappyHexMesh -overwrite > log.snappyHexMesh 2>&1
-            checkMesh > log.checkMesh 2>&1
-            tail -32 log.checkMesh
-            grep -q "Mesh OK" log.checkMesh
-            topoSet > log.topoSet 2>&1
-            simpleFoam > log.simpleFoam 2>&1
-          '
-      - name: Review computation and convergence
-        if: always()
-        run: |
-          cd flusim/benchmark
-          find . -type f -name 'log.*' | sort | while read -r log; do echo "$log"; tail -n 52 "$log" | cut -c1-175; done
-          grep "continuity errors" sweepCase/log.simpleFoam | head -20 || true
-          python3 -B assembly.py report
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - uses: actions/download-artifact@v5
         with:
-          name: openfoam-diagnostics-${{ matrix.grid }}-${{ matrix.speed }}
-          retention-days: 7
-          path: |
-            flusim/benchmark/**/log.*
-            flusim/benchmark/**/postProcessing/
-            flusim/benchmark/**/boundary
-            flusim/benchmark/**/*.json
+          name: openfoam-diagnostics-pilot-1.5
+          github-token: ${{ github.token }}
+          run-id: 52732290522
+          path: flusim/benchmark
+      - name: Process mesh, final residuals and converged force histories
+        run: |
+          cd flusim/benchmark
+          find . -name log.checkMesh
+          python3 -B diagnostic.py
