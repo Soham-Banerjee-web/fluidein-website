@@ -131,14 +131,14 @@ def mesh(case,job,shape,mode):
     n,m,k,inner,outer=(round(scale*x) for x in (92,64,60,59,96))
     curved='arcs' in shape
     if curved:
-        n,m,k,inner,outer=(round(scale*x) for x in (95,64,72,86,94))
+        n,m,k,inner,outer=(round(scale*x) for x in (102,76,80,30,88))
         stern=section(shape['arcs'][0],n);bow=section(shape['arcs'][1],k)
     nx=n+m+k
     def segment(h,t,N,p):
         return [h+(t-h)*math.expm1(p*j/N)/math.expm1(p) for j in range(N)]
     ss=segment(0,.34*b,inner,5.1)+segment(.34*b,5.5*L,outer,5.45)+[5.5*L]
     if curved:
-        ss=segment(0,.27*b,inner,7.65)+segment(.27*b,5.5*L,outer,5.75)+[5.5*L]
+        ss=segment(0,.27*b,inner,2.10)+segment(.27*b,5.5*L,outer,5.75)+[5.5*L]
     def angle(u):return pi/2*(.29*u+.71*u**1.55)
     aa=[angle(i/n) for i in range(n+1)]
     cc=[angle(i/k) for i in range(k+1)]
@@ -192,13 +192,16 @@ def mesh(case,job,shape,mode):
                 axialCells=nx,normalCells=ny,firstBarrelCell=ss[1],targetSurfaceCell=(shape['right']-shape['left'])/m,
                 predictedCells=nx*ny,cellLimit=400000,meridian=shape)
 
-def prepare(case,job,geom,speed,steps):
+def prepare(case,job,geom,speed,steps,ring=False):
     write_flow(case,job,geom,speed,steps)
     for p in (case/'0').iterdir():
         s=p.read_text().replace('boundaryField\n{','boundaryField\n{\n    wedgeA { type wedge; }\n    wedgeB { type wedge; }')
         s=s.replace('type nutkWallFunction;', 'type nutLowReWallFunction;')
         s=s.replace('type kqRWallFunction; value uniform ', 'type fixedValue; value uniform 1e-10; // ')
         s=re.sub(r'type fixedValue; value uniform 1e-10; // [^}]*}', 'type fixedValue; value uniform 1e-10; }',s)
+        if ring:
+            s=s.replace("nutLowReWallFunction","nutUSpaldingWallFunction")
+            if p.name=="k":s=s.replace("type fixedValue; value uniform 1e-10; }","type kqRWallFunction; value uniform 1e-10; }")
         p.write_text(s)
     path=case/'system/controlDict'
     # Keep centerline samples strictly inside the first wedge cell.
@@ -213,6 +216,7 @@ def prepare(case,job,geom,speed,steps):
     s=s.replace('p 0.3;', 'p 0.24;').replace('U 0.7; k 0.6; omega 0.6;', 'U 0.65; k 0.56; omega 0.56;')
     s=s.replace('solvers\n{','solvers\n{\n    Phi { solver PCG; preconditioner DIC; tolerance 1e-10; relTol 0; maxIter 8000; }')
     s+='\npotentialFlow { nNonOrthogonalCorrectors 3; }\n'
+    if ring:s=s.replace('nNonOrthogonalCorrectors 0','nNonOrthogonalCorrectors 1')
     path.write_text(s)
 
 

@@ -11,11 +11,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        grid: [pilot,standard,fine]
+        grid: [pilot,standard,fine,finer]
         speed: [1,4]
     env:
       SPEED: ${{ matrix.speed }}
-      STEPS: 1800
+      STEPS: 1650
       GRID: ${{ matrix.grid }}
     steps:
       - uses: actions/checkout@v6

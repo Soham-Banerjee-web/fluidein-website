@@ -14,7 +14,7 @@ v=j['speeds'][i]
 shape=axis.ring_fit(b,j)
 assert shape
 if sys.argv[1]=='make':
-    axis.prepare(case,j,g,v,steps)
+    axis.prepare(case,j,g,v,steps,True)
     (case/'hull.stl').write_bytes(b)
     mesh=axis.mesh(case,j,shape,m)
     (case/'meta.json').write_text(json.dumps(mesh))
