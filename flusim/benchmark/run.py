@@ -351,7 +351,10 @@ def run(args):
             require(shutil.which(program), 'Not on PATH: '+program)
         require(not re.search(r'[\s"\'();$]', str(root)), 'Use a simple Linux path such as --out ~/foam-run1')
     auto = getattr(args, 'auto_refine', False) or job.get('autoRefine', False)
-    first = 0 if getattr(args, 'pilot', False) else 2 if args.fine else 1
+    strict=getattr(args,'require_gci',False) or job.get('requireGCI',False)
+    require(not strict or (args.axis_fit and not args.fine),'--require-gci needs a supported wedge starting at pilot or standard')
+    auto=auto or strict
+    first = 0 if job.get('requireGCI') or getattr(args, 'pilot', False) else 2 if args.fine else 1
     plan = ('pilot', 'standard', 'fine', 'finer')[first:first+(3 if auto else 1)]
     root.mkdir(parents=True)
     dump(root/'job.json', job)
@@ -405,12 +408,18 @@ def run(args):
                 print(f'Grid differences {changes}', flush=True)
             levels.append(summary)
             record('level-complete')
-            if refinement['converged']:
+            if args.axis_fit and len(levels)==3:
+                refinement['dragGCI']=axis.drag_gci(levels)
+                record('level-complete')
+            if refinement['converged'] and (not strict or len(levels)==3):
                 break
             previous = runs
         if args.prepare:
             record('prepared')
             return
+        if strict:
+            require(len(levels)==3 and all(x['pass'] for x in refinement['dragGCI']),
+                    'Three-grid drag GCI exceeds 5% or cannot be estimated. See refinement.json')
         require(not auto or refinement['converged'],
                 'Mesh differences exceed limits at the refinement cap. Inspect refinement.json and logs')
     except (Exception, KeyboardInterrupt) as error:
@@ -444,6 +453,7 @@ def main():
     start = parser.add_mutually_exclusive_group()
     start.add_argument('--fine', action='store_true', help='start at 1.5x base resolution per axis')
     start.add_argument('--pilot', action='store_true', help='coarse test mesh, same numerical gates')
+    parser.add_argument('--require-gci',action='store_true',help='Require three wedge grids and a finite drag GCI at most 5%% at every speed')
     parser.add_argument('--auto-refine', action='store_true', help='compare up to three successively finer grids')
     parser.add_argument('--prepare', action='store_true', help='write inputs only, no OpenFOAM needed')
     try:

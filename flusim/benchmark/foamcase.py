@@ -105,6 +105,8 @@ def read_case(path):
             and all(number(x, .01, 25) for x in speeds) and speeds == sorted(set(speeds)),
             'Expected 2 to 12 strictly increasing speeds between 0.01 and 25 m/s')
     require(type(job.get('autoRefine', False)) is bool, 'autoRefine must be a boolean')
+    require(type(job.get('requireGCI',False)) is bool and
+            (not job.get('requireGCI') or job.get('autoRefine')), 'Strict GCI needs automatic refinement')
     overrides = job.get('coupling', {})
     require(type(overrides) is dict and overrides.keys() <= DEFAULT_COUPLING.keys(),
             'Expected a map of known coupling stations')

@@ -130,3 +130,29 @@ def prepare(case,job,geom,speed,steps):
     s=s.replace('solvers\n{','solvers\n{\n    Phi { solver PCG; preconditioner DIC; tolerance 1e-10; relTol 0; maxIter 8000; }')
     s+='\npotentialFlow { nNonOrthogonalCorrectors 3; }\n'
     path.write_text(s)
+
+
+def drag_gci(levels):
+    """Conditional three-level drag GCI for meridional grids with unequal ratios."""
+    require(len(levels)==3,'Three complete wedge levels are required')
+    require(all(x['speeds']==levels[0]['speeds'] and len(x['dragN'])==len(x['speeds']) for x in levels),'Mismatched speed lists')
+    require(0<levels[0]['cells']<levels[1]['cells']<levels[2]['cells'],'Expected increasing counts')
+    h=[sqrt(levels[-1]['cells']/x['cells']) for x in levels]
+    def y(p):return (h[0]**p-h[1]**p)/(h[1]**p-1)
+    result=[]
+    for i,v in enumerate(levels[0]['speeds']):
+        a,b,c=(x['dragN'][i] for x in levels)
+        require(min(a,b,c)>0,'Nonpositive drag')
+        item={'speed':v,'apparentOrder':None,'fineGCI':None,'pass':False}
+        result.append(item)
+        if (a-b)*(b-c)<=0:continue
+        r=(a-b)/(b-c)
+        lo,hi=.01,10.
+        if not y(lo)<r<y(hi):continue
+        for _ in range(60):
+            p=(lo+hi)/2
+            if y(p)<r:lo=p
+            else:hi=p
+        frac=1.25*abs((c-b)/c)/(h[1]**p-1)
+        item.update(apparentOrder=p,fineGCI=frac,**{'pass':frac<=.05})
+    return result
