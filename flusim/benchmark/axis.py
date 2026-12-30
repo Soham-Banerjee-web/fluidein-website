@@ -138,17 +138,7 @@ def mesh(case,job,shape,mode):
         return [h+(t-h)*math.expm1(p*j/N)/math.expm1(p) for j in range(N)]
     ss=segment(0,.34*b,inner,5.1)+segment(.34*b,5.5*L,outer,5.45)+[5.5*L]
     if curved:
-        # Auxiliary wall-placement study, independent of production meshing.
-        # Keep standard mesh first-layer thickness while changing total count.
-        target=segment(0,.27*b,round(30*LEVELS['standard']),2.1)[1]
-        lo,hi=.001,6.0
-        for it in range(50):
-            p=.5*(lo+hi)
-            if segment(0,.27*b,inner,p)[1]>target:lo=p
-            else:hi=p
-        if mode=="standard":p=2.1
-        ss=segment(0,.27*b,inner,p)+segment(.27*b,5.5*L,outer,5.75)+[5.5*L]
-        assert abs(ss[1]-target)<1e-10
+        ss=segment(0,.27*b,inner,2.10)+segment(.27*b,5.5*L,outer,5.75)+[5.5*L]
     def angle(u):return pi/2*(.29*u+.71*u**1.55)
     aa=[angle(i/n) for i in range(n+1)]
     cc=[angle(i/k) for i in range(k+1)]
