@@ -126,5 +126,7 @@ def prepare(case,job,geom,speed,steps):
     s=path.read_text().replace('consistent yes','consistent no').replace('nNonOrthogonalCorrectors 1','nNonOrthogonalCorrectors 0')
     s=s.replace('smoother GaussSeidel;', 'smoother DICGaussSeidel; nPreSweeps 1; nPostSweeps 2; nCellsInCoarsestLevel 30; maxIter 80;')
     s=s.replace('relTol 0.05;', 'relTol 0.002;',1).replace('maxIter 80;', 'maxIter 120;')
-    s=s.replace('p 0.3;', 'p 0.23;').replace('U 0.7; k 0.6; omega 0.6;', 'U 0.55; k 0.5; omega 0.5;')
+    s=s.replace('p 0.3;', 'p 0.24;').replace('U 0.7; k 0.6; omega 0.6;', 'U 0.65; k 0.56; omega 0.56;')
+    s=s.replace('solvers\n{','solvers\n{\n    Phi { solver PCG; preconditioner DIC; tolerance 1e-10; relTol 0; maxIter 8000; }')
+    s+='\npotentialFlow { nNonOrthogonalCorrectors 3; }\n'
     path.write_text(s)
