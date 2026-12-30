@@ -1,0 +1,37 @@
+name: Flusim OpenFOAM verification
+on:
+  push:
+    branches: [flusim/cfd-validation-09]
+permissions:
+  contents: read
+jobs:
+  tow-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: flusim
+      - name: Prepare public demo hull and check the packaged runner
+        run: |
+          mkdir -p test
+          unzip -q flusim/Flusim-OpenFOAM.zip -d test
+          if [ -d flusim/benchmark ]; then cp -r flusim/benchmark/. test/; fi
+          cd test
+          python3 -B -m unittest -q
+      - name: Run the OpenFOAM.com v2606 benchmark
+        run: |
+          docker run --rm --entrypoint /bin/bash --volume "$PWD/test:/study" --workdir /study opencfd/openfoam-run:2606 -lc '
+            set -e
+            source /usr/lib/openfoam/openfoam2606/etc/bashrc
+            command -v simpleFoam
+            if ! command -v python3; then apt-get update -qq && apt-get install -y python3-minimal; fi
+            if test -f benchmark.sh; then bash benchmark.sh; else simpleFoam -help; fi
+          '
+      - name: Review computation and convergence
+        if: always()
+        run: |
+          cd test
+          find . -type f -name 'log.*' | sort | while read -r log; do echo "$log"; tail -n 24 "$log" | cut -c1-175; done
+          find . -name '*.json' -type f | sort | while read -r f; do echo "$f"; gzip -c "$f" | base64 -w 2000 | sed 's/^/CFD09:/'; done
