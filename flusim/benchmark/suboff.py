@@ -24,16 +24,17 @@ def radius(x):
         return 5/6*sqrt(h*h+k*t*t+(20*b-4*k-44.6244/3)*t**3+(-45*b+6*k+44.6244)*t**4+(36*b-4*k-44.6244)*t**5+(-10*b+k+44.6244/3)*t**6)
     return 5/6*h*sqrt(max(0.,1-((x-13.979167)/.3125)**2))
 def build():
-    stations=[10/3*(1-cos(pi*j/128)) for j in range(64)]+[10/3+(10.645833-10/3)*j/48 for j in range(48)]
-    stations+=[10.645833+(13.979167-10.645833)*j/96 for j in range(96)]+[13.979167+.3125*sin(pi*j/64) for j in range(32)]+[L]
-    def ring(x):
+    stations=[10/3*(1-cos(pi*j/64)) for j in range(32)]+[10/3+(10.645833-10/3)*j/40 for j in range(40)]
+    stations+=[10.645833+(13.979167-10.645833)*j/52 for j in range(52)]+[13.979167+.3125*sin(pi*j/20) for j in range(10)]+[L]
+    def ring(x,offset=0):
         r=ft*radius(x)
-        return [((L/2-x)*ft,r*cos(i*pi/64),r*sin(i*pi/64)) for i in range(128)]
+        return [((L/2-x)*ft,r*cos((i+offset)*pi/32),r*sin((i+offset)*pi/32)) for i in range(64)]
     prev=ring(0)
     triangles=[]
     for k,x in enumerate(stations[1:]):
-        cur=ring(x)
-        for i in range(128):
+        cur=ring(x,.5 if k%2==0 else 0)
+        if k%2==0:cur=cur[-1:]+cur[:-1]
+        for i in range(64):
             if k>0:triangles.append((prev[i-1],prev[i],cur[i-1]))
             if x<L:triangles.append((prev[i],cur[i],cur[i-1]))
         prev=cur

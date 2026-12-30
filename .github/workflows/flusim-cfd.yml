@@ -36,6 +36,7 @@ jobs:
             cd experiment
             surfaceCheck -checkSelfIntersection constant/triSurface/hull.stl > log.surfaceCheck 2>&1
             grep -q "Surface is closed" log.surfaceCheck
+            if test -f selfInterPoints.obj; then head selfInterPoints.obj; fi
             grep -q "Surface is not self-intersecting" log.surfaceCheck
             blockMesh > log.blockMesh 2>&1
             snappyHexMesh -overwrite > log.snappyHexMesh 2>&1
