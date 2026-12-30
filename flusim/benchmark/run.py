@@ -159,19 +159,25 @@ def wall_units(post, steps):
     return {'min': low, 'max': high, 'mean': mean}
 
 
-def analyse(case, job, geom, speed, steps, log, version='2606'):
+def analyse(case, job, geom, speed, steps, log, version='2606', wedge=False):
     quality = solver_quality(log, steps, version)
     post = case/'postProcessing'
     forces = post/'hullForces'
     (force, pressure, viscous), history = load_vectors(monitor(forces, 'force.dat'), steps)
     (moment, _, _), _ = load_vectors(monitor(forces, 'moment.dat'), steps)
+    if wedge:
+        import axis
+        factor = (2*math.pi)/math.sin(axis.ANGLE)
+        force, pressure, viscous = [[v[0]*factor,0.,0.] for v in (force, pressure, viscous)]
+        moment = [0.,0.,0.]
+        history = [[r[0]*factor] for r in history]
     drag = -force[0]
     require(drag > 0, 'Drag must oppose +X motion')
     spread = (max(r[0] for r in history)-min(r[0] for r in history))/drag
     require(spread <= .02, 'Drag has not settled to 2% peak-to-peak over the last 30 iterations')
     coeff = drag/(.5*job['rho']*job['area']*speed**2)
     require(0 < coeff <= 10, 'Drag coefficient outside dashboard limits. Check axis and reference area')
-    locations = probes(job, geom)
+    locations = axis.samples(job,geom) if wedge else probes(job, geom)
     wake = post/'wake'
     missing_u, missing_k, missing_omega = set(), set(), set()
     u = rows(monitor(wake, 'U'), 3*len(locations), steps, missing_u)
@@ -189,12 +195,18 @@ def analyse(case, job, geom, speed, steps, log, version='2606'):
     missing = {i//3 for i in missing_u} | missing_k | missing_omega
     if missing:
         names = [f'wake[{i}]' for i in range(19)] + list(job['coupling'])
+        if wedge:
+            names.extend('disk'+str(i) for i in range(len(axis.RADII)))
         affected = ', '.join(names[i] for i in sorted(missing))
         raise RegridRequired('missing_probe', f'{speed:g} m/s: unsampled points {affected} '
                              '(-1e300 throughout solve). Inspect probe placement and mesh')
     stats = []
     for i, (x, y, z) in enumerate(locations):
         velocity = [fmean(r[3*i+d] for r in u) for d in range(3)]
+        if wedge:
+            rad = math.hypot(y,z)
+            vr = velocity[1]/rad if rad else 0
+            velocity = [velocity[0],vr*y,vr*z]
         tke = fmean(r[i] for r in k)
         stats.append({'x': x, 'y': y, 'z': z, 'u': velocity, 'k': tke,
                       'omega': fmean(r[i] for r in omega), 'deficit': 1+velocity[0]/speed,
@@ -202,7 +214,8 @@ def analyse(case, job, geom, speed, steps, log, version='2606'):
     quality.update({'converged': True, 'window': WINDOW, 'relativeDragSpan': spread,
                     'maxProbeVelocitySpan': wake_spread, 'maxIntensitySpan': ti_spread, 'yPlus': wall,
                     'meanYPlusIn30To300': 30 <= wall['mean'] <= 300})
-    return {'speed': speed, 'dragN': drag, 'cd': coeff, 'forceN': force,
+    extra = {'diskProbes':stats[36:]} if wedge else {}
+    return {**extra, 'speed': speed, 'dragN': drag, 'cd': coeff, 'forceN': force,
             'pressureForceN': pressure, 'viscousForceN': viscous, 'momentNm': moment,
             'iterations': steps, 'reynolds': speed*job['length']/job['nu'],
             'quality': quality, 'wakeDeficit': stats[0]['deficit'],
@@ -224,6 +237,9 @@ def compare(previous, current):
                 a['localProbes'].keys() == b['localProbes'].keys(), 'Probe set changed between meshes')
         wake = list(zip(a['probes'], b['probes']))
         near = [(a['localProbes'][key], b['localProbes'][key]) for key in a['localProbes']]
+        if 'diskProbes' in a or 'diskProbes' in b:
+            require(len(a.get('diskProbes',[])) == len(b.get('diskProbes',[])) == 12, 'Missing annular samples')
+            near.extend(zip(a['diskProbes'],b['diskProbes']))
         for p, q in wake+near:
             require(all(p[k] == q[k] for k in ('x', 'y', 'z')), 'Station changed between meshes')
         changes.append({
