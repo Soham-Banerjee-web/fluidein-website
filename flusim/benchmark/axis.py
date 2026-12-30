@@ -124,4 +124,6 @@ def prepare(case,job,geom,speed,steps):
     path.write_text(s)
     path=case/'system/fvSolution'
     s=path.read_text().replace('consistent yes','consistent no').replace('nNonOrthogonalCorrectors 1','nNonOrthogonalCorrectors 0')
+    s=s.replace('smoother GaussSeidel;', 'smoother DICGaussSeidel; nPreSweeps 1; nPostSweeps 2; nCellsInCoarsestLevel 30; maxIter 80;')
+    s=s.replace('p 0.3;', 'p 0.23;').replace('U 0.7; k 0.6; omega 0.6;', 'U 0.55; k 0.5; omega 0.5;')
     path.write_text(s)
