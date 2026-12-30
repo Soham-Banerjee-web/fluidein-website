@@ -4,14 +4,34 @@ on:
     branches: [flusim/cfd-validation-09]
 permissions:
   contents: read
+  actions: read
 jobs:
+  reprocess:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: flusim/benchmark
+      - uses: actions/download-artifact@v5
+        with:
+          name: openfoam-diagnostics-pilot
+          github-token: ${{ github.token }}
+          run-id: 52724047464
+          path: flusim/benchmark
+      - name: Process mesh, final residuals and converged force histories
+        run: |
+          cd flusim/benchmark
+          find . -name log.checkMesh
+          python3 -B verify.py pilot
   tow-test:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        grid: [pilot, standard]
+        grid: [fine]
     env:
       GRID: ${{ matrix.grid }}
     steps:
@@ -37,7 +57,7 @@ jobs:
         run: |
           cd flusim/benchmark
           find . -type f -name 'log.*' | sort | while read -r log; do echo "$log"; tail -n 24 "$log" | cut -c1-175; done
-          python3 -B audit.py
+          python3 -B verify.py fine
       - uses: actions/upload-artifact@v4
         if: always()
         with:

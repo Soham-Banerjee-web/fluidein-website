@@ -62,7 +62,7 @@ def solver_quality(log, steps, version='2606'):
             r'(?:OPENFOAM\s*=\s*|OpenFOAM-|Version\s*:\s*)v?'+version+r'\b', log, re.I),
             'Could not confirm the active OpenFOAM.com version in solver banner')
     require(re.search(r'(?m)^\s*End\s*$', log) and not re.search(
-        r'FOAM FATAL|floating point exception|\b(?:nan|inf)\b', log, re.I),
+        r'FOAM FATAL|floating point exception(?! trapping enabled \(FOAM_SIGFPE\)\.)|\b(?:nan|inf)\b', log, re.I),
         'Solver incomplete or non-finite. See log.simpleFoam')
     blocks = re.split(r'(?m)^Time\s*=\s*(\d+)\s*$', log)
     times, records = blocks[1::2], blocks[2::2]
