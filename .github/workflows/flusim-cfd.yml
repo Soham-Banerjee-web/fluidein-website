@@ -1,4 +1,4 @@
-name: Flusim independent reference hull 5470
+name: Flusim 1.1 SUBOFF grid verification
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -11,21 +11,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        grid: [fine]
+        grid: [pilot,standard,fine]
         speed: [1,4]
     env:
       SPEED: ${{ matrix.speed }}
-      STEPS: 800
+      STEPS: 1800
       GRID: ${{ matrix.grid }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           sparse-checkout: flusim/benchmark
-      - name: Prepare public model 5470 from analytical offsets
+      - name: Build public SUBOFF benchmark
         run: |
           cd flusim/benchmark
-          python3 -B external.py make
+          python3 -B study11.py make
       - name: OpenFOAM.com v2606
         run: |
           cd flusim/benchmark
@@ -33,16 +33,14 @@ jobs:
             source /usr/lib/openfoam/openfoam2606/etc/bashrc
             set -e
             command -v simpleFoam
-            cd experiment
-            surfaceCheck -checkSelfIntersection constant/triSurface/hull.stl > log.surfaceCheck 2>&1
+            cd wedge
+            surfaceCheck -checkSelfIntersection hull.stl > log.surfaceCheck 2>&1
             grep -q "Surface is closed" log.surfaceCheck
-            if test -f selfInterPoints.obj; then head selfInterPoints.obj; fi
             grep -q "Surface is not self-intersecting" log.surfaceCheck
-            blockMesh > log.blockMesh 2>&1
-            snappyHexMesh -overwrite > log.snappyHexMesh 2>&1
             checkMesh > log.checkMesh 2>&1
             tail -32 log.checkMesh
             grep -q "Mesh OK" log.checkMesh
+            potentialFoam -initialiseUBCs -noFunctionObjects > log.potentialFoam 2>&1
             simpleFoam > log.simpleFoam 2>&1
           '
       - name: Review computation and convergence
@@ -50,7 +48,8 @@ jobs:
         run: |
           cd flusim/benchmark
           find . -type f -name 'log.*' | sort | while read -r log; do echo "$log"; tail -n 52 "$log" | cut -c1-175; done
-          python3 -B external.py report
+          grep "continuity errors" wedge/log.simpleFoam | head -20 || true
+          python3 -B study11.py report
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -60,4 +59,5 @@ jobs:
             flusim/benchmark/**/log.*
             flusim/benchmark/**/postProcessing/
             flusim/benchmark/**/boundary
+            flusim/benchmark/wedge/*/U
             flusim/benchmark/**/*.json

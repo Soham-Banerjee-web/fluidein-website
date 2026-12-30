@@ -40,6 +40,80 @@ def fit(blob,job):
     if err>1e-5:return
     return dict(left=left,right=right,tail=a,nose=c,radius=B,rings=len(xs),maxEllipseResidual=err)
 
+def ring_fit(blob,job):
+    """Smooth circular sections with two rounded caps and a cylindrical midbody."""
+    from collections import defaultdict
+    rings=defaultdict(set)
+    edges=set()
+    b=job['diameter']/2
+    for tri in struct.iter_unpack('<12fH',memoryview(blob)[84:]):
+        vertices=[]
+        for i in (3,6,9):
+            x,y,z=tri[i:i+3]
+            rings[x].add((y,z));vertices.append(x)
+        edges.add((min(vertices),max(vertices)))
+    xs=sorted(rings)
+    if not 33<=len(xs)<=2000 or edges!=set(zip(xs,xs[1:])):return
+    if any(len(rings[x])!=1 or hypot(*next(iter(rings[x])))>b*1.e-6 for x in (xs[0],xs[-1])):return
+    r=[0.]
+    for x in xs[1:-1]:
+        ps=rings[x]
+        if len(ps)<32:return
+        radii=[hypot(*q) for q in ps]
+        if max(radii)-min(radii)>b*1e-5 or min(radii)<=0:return
+        a=sorted(math.atan2(z,y) for y,z in ps)
+        if any(abs(v-u-2*pi/len(ps))>1.e-4 for u,v in zip(a,a[1:]+[a[0]+2*pi])):return
+        r.append(fmean(radii))
+    r.append(0.)
+    if abs(max(r)-b)>b*1e-5:return
+    bar=[i for i,y in enumerate(r) if abs(y-b)<1e-5*b]
+    if len(bar)<2 or len(bar)!=bar[-1]-bar[0]+1:return
+    lo,hi=bar[0],bar[-1]
+    if min(lo,len(xs)-1-hi)<12:return
+    left,right=xs[lo],xs[hi]
+    axes=(left-xs[0],xs[-1]-right)
+    if min(*axes,right-left)<b*.5 or max(axes)>b*8:return
+    arcs=[]
+    for ids in (range(lo+1),range(len(xs)-1,hi-1,-1)):
+        pts=[[abs(xs[i]-xs[ids[0]]),r[i]] for i in ids]
+        pts[-1][1]=b
+        if any(v[1]<u[1]-b*1e-6 for u,v in zip(pts,pts[1:])):return
+        slopes=[math.atan2(v[1]-u[1],v[0]-u[0]) for u,v in zip(pts,pts[1:])]
+        if slopes[0]<1.1 or slopes[-1]>.15 or max(abs(v-u) for u,v in zip(slopes,slopes[1:]))>.5:return
+        arcs.append(pts)
+    return dict(left=left,right=right,tail=axes[0],nose=axes[1],radius=b,rings=len(xs),profile='ring-cubic-v1',arcs=arcs)
+
+def section(pts,count):
+    """Arc-length cubic Hermite interpolation. Keep exact end tangents."""
+    import bisect
+    s=[0.]
+    for a,b in zip(pts,pts[1:]):s.append(s[-1]+math.dist(a,b))
+    angles=[math.atan2(v[1]-u[1],v[0]-u[0]) for u,v in zip(pts,pts[1:])]
+    t=[pi/2]+[(angles[i-1]*(s[i+1]-s[i])+angles[i]*(s[i]-s[i-1]))/(s[i+1]-s[i-1]) for i in range(1,len(pts)-1)]+[0.]
+    out=[]
+    for i in range(count):
+        u=i/count
+        p=.047*u+.953*u*u
+        l=p*s[-1]
+        j=bisect.bisect_right(s,l)-1
+        h=s[j+1]-s[j];q=(l-s[j])/h
+        xy=[];d=[]
+        for z,func in enumerate((cos,sin)):
+            a,b=pts[j][z],pts[j+1][z]
+            v,w=h*func(t[j]),h*func(t[j+1])
+            c=3*(b-a)-2*v-w;e=v+w-2*(b-a)
+            xy.append(a+q*(v+q*(c+q*e)))
+            d.append(v+q*(2*c+3*q*e))
+        out.append((*xy,math.atan2(d[1],d[0]),pi/2*(1-p)**3))
+    return out
+
+def expand(cap,i,s,x0,sign,b):
+    x,y,t,d=cap[i]
+    # Fade local curvature into a monotone outer normal angle before
+    # concave portions of a stern can make adjacent extrusion lines cross.
+    phi=d+(t-d)/((1+s/(.12*b))**1.5)
+    return x0+sign*(x-s*sin(phi)), (y+s*cos(phi) if i else 0.)
+
 def samples(job,geom):
     return probes(job,geom)+[(-.53*job['length'],r*job['diameter'],0.) for r in RADII]
 
@@ -55,10 +129,16 @@ def mesh(case,job,shape,mode):
     b=shape['radius']
     L=job['length']
     n,m,k,inner,outer=(round(scale*x) for x in (92,64,60,59,96))
+    curved='arcs' in shape
+    if curved:
+        n,m,k,inner,outer=(round(scale*x) for x in (95,64,72,86,94))
+        stern=section(shape['arcs'][0],n);bow=section(shape['arcs'][1],k)
     nx=n+m+k
     def segment(h,t,N,p):
         return [h+(t-h)*math.expm1(p*j/N)/math.expm1(p) for j in range(N)]
     ss=segment(0,.34*b,inner,5.1)+segment(.34*b,5.5*L,outer,5.45)+[5.5*L]
+    if curved:
+        ss=segment(0,.27*b,inner,7.65)+segment(.27*b,5.5*L,outer,5.75)+[5.5*L]
     def angle(u):return pi/2*(.29*u+.71*u**1.55)
     aa=[angle(i/n) for i in range(n+1)]
     cc=[angle(i/k) for i in range(k+1)]
@@ -67,7 +147,11 @@ def mesh(case,job,shape,mode):
         r=b+s
         a=sqrt(shape['tail']**2+s*(2*b+s));c=sqrt(shape['nose']**2+s*(2*b+s))
         for i in range(nx+1):
-            if i<n:
+            if curved and i<n:
+                x,y=expand(stern,i,s,shape['left']-shape['tail'],1,b)
+            elif curved and i>n+m:
+                x,y=expand(bow,nx-i,s,shape['right']+shape['nose'],-1,b)
+            elif i<n:
                 x=shape['left']-a*cos(aa[i]);y=r*sin(aa[i])
             elif i>n+m:
                 x=shape['right']+c*cos(cc[nx-i]);y=r*sin(cc[nx-i])
@@ -104,7 +188,7 @@ def mesh(case,job,shape,mode):
     poly(root,'owner','labelList',[str(o) for o,v in faces])
     poly(root,'neighbour','labelList',neighbours)
     poly(root,'boundary','polyBoundaryMesh',bounds)
-    return dict(resolution=mode,axisymmetric=True,method='confocal body-fitted wedge',angleDeg=math.degrees(ANGLE),
+    return dict(resolution=mode,axisymmetric=True,method='cubic ring body-fitted wedge' if curved else 'confocal body-fitted wedge',angleDeg=math.degrees(ANGLE),
                 axialCells=nx,normalCells=ny,firstBarrelCell=ss[1],targetSurfaceCell=(shape['right']-shape['left'])/m,
                 predictedCells=nx*ny,cellLimit=400000,meridian=shape)
 
