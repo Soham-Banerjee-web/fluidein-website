@@ -78,6 +78,36 @@ def geometry(blob):
     return {'triangles': count, 'volume': volume, 'min': lo, 'max': hi}
 
 
+def water_properties(e):
+    """EOS-80 density, hydrostatic gauge pressure and atmospheric viscosity."""
+    T,S,H=e['temperatureC'],e['salinityPSU'],e['depthM']
+    t=T*1.00024
+    z=S**1.5
+    r=(999.842594+t*(.06793952+t*(-.00909529+t*(.0001001685+t*(-1.120083e-6+t*6.536332e-9))))+
+       S*(.824493+t*(-.0040899+t*(.000076438+t*(-8.2467e-7+t*5.3875e-9))))+z*(-.00572466+t*(.00010227-t*1.6546e-6))+.00048314*S*S)
+    k=(19652.21+t*(148.4206+t*(-2.327105+t*(.01360477-t*.00005155288)))+
+       S*(54.6746+t*(-.603459+t*(.0109987-t*.00006167)))+z*(.07944+t*(.016483-t*.00053009)))
+    a=3.239908+t*(.00143713+t*(.000116092-t*5.77905e-7))+S*(.0022838+t*(-.000010981-t*1.6078e-6))+.000191075*z
+    b=.0000850935+t*(-6.12293e-6+t*5.2787e-8)+S*(-9.9348e-7+t*(2.0816e-8+t*9.1697e-10))
+    rho=r
+    for i in range(4):
+        bar=.5*(r+rho)*9.80665*H/1e5
+        rho=r/(1-bar/(k+bar*(a+bar*b)))
+    mu=(4.2844e-5+1/(.157*(T+64.993)**2-91.296))*(1+(1.541+.01998*T-.0000952*T*T)*S/1000+(7.974-.07561*T+.0004724*T*T)*(S/1000)**2)
+    return dict(rho=rho,mu=mu,nu=mu/rho,bar=bar)
+
+def environment(job):
+    e=job.get('environment')
+    if 'environment' not in job:return None
+    ranges=dict(temperatureC=(0,35),salinityPSU=(0,40),depthM=(0,1000),inletIntensity=(.001,.2),lengthScaleM=(.0001,20))
+    require(isinstance(e,dict) and e.keys()==ranges.keys(),'Expected five water parameters')
+    for key,(lo,hi) in ranges.items():
+        require(type(e[key]) in (int,float) and lo<=e[key]<=hi,'Invalid water parameter '+key)
+    est=water_properties(e)
+    for k in ('rho','nu'):
+        require(math.isclose(est[k],job[k],rel_tol=1e-8),'Water settings disagree with '+k)
+    return e
+
 def read_case(path):
     with ZipFile(path) as archive:
         require(sorted(archive.namelist()) == ['hull.stl', 'job.json'],
@@ -100,6 +130,7 @@ def read_case(path):
     for key, lo, hi in (('length', .49999, 6.00001), ('diameter', .07999, 1.00001),
                         ('rho', 800, 1300), ('nu', 1e-7, 2e-5), ('area', .001, 1)):
         require(number(job.get(key), lo, hi), 'Invalid '+key)
+    environment(job)
     speeds = job.get('speeds')
     require(type(speeds) is list and 2 <= len(speeds) <= 12
             and all(number(x, .01, 25) for x in speeds) and speeds == sorted(set(speeds)),
@@ -412,8 +443,9 @@ def write_flow(case, job, geom, speed, steps):
 simulationType RAS;
 RAS { RASModel kOmegaSST; turbulence on; printCoeffs on; }
 """)
-    k = 1.5*(.01*speed)**2
-    omega = math.sqrt(k)/(.09**.25 * .07*job['diameter'])
+    env=environment(job) or {}
+    k=1.5*(env.get('inletIntensity',.01)*speed)**2
+    omega=math.sqrt(k)/(.09**.25*env.get('lengthScaleM',.07*job['diameter']))
     for field, dimensions, value, wall in [
         ('U', '0 1 -1', vector((-speed, 0, 0)), 'noSlip'),
         ('p', '0 2 -2', '0', 'zeroGradient'),

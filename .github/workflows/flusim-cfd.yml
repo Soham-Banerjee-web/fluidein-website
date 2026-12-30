@@ -1,4 +1,4 @@
-name: Flusim 1.1 SUBOFF grid verification
+name: Flusim 1.1 SUBOFF environmental sensitivity
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        grid: [pilot,standard,fine,finer]
-        speed: [1,4]
+        grid: [pilot,standard,fine]
+        speed: [0,1]
     env:
       SPEED: ${{ matrix.speed }}
       STEPS: 1650
