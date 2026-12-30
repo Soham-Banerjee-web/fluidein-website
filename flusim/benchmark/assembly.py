@@ -3,11 +3,14 @@ import base64,gzip,os,sys,json,run,sweep
 j,s,b,g=sweep.read_sweep(Path('multipart.zip'))
 case=Path('sweepCase')
 i=int(os.environ['GRID'])
-v=s['conditions'][i]
-steps=int(os.environ['STEPS'])
+v=s['conditions'][i%2]
+steps=2400 if i==0 else int(os.environ['STEPS'])
 if sys.argv[1]=='make':
   case.mkdir()
   m=sweep.prepare(case,j,s,b,g,v,'standard',steps)
+  if i>=2:
+    schem=case/'system/fvSchemes'
+    schem.write_text(schem.read_text().replace("bounded Gauss linearUpwind grad(U);","bounded Gauss upwind;"))
   (case/'condition.json').write_text(json.dumps(m))
   print('Case',v,m)
 else:
