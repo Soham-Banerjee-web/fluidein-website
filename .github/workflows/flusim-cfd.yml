@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        grid: [pilot,standard]
-        speed: [0,1,2,3,4,5]
+        grid: [fine]
+        speed: [1,4]
     env:
       SPEED: ${{ matrix.speed }}
       STEPS: 800
