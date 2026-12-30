@@ -11,11 +11,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        grid: [standard,fine]
+        grid: [standard,fine,pilot]
         speed: [1.5]
     env:
       SPEED: ${{ matrix.speed }}
-      STEPS: 1900
+      STEPS: 1650
       GRID: ${{ matrix.grid }}
     steps:
       - uses: actions/checkout@v6
@@ -44,6 +44,7 @@ jobs:
         run: |
           cd flusim/benchmark
           find . -type f -name 'log.*' | sort | while read -r log; do echo "$log"; tail -n 52 "$log" | cut -c1-175; done
+          grep "continuity errors" wedge/log.simpleFoam | head -20 || true
           python3 -B study10.py report
       - uses: actions/upload-artifact@v4
         if: always()

@@ -8,7 +8,7 @@ from math import pi, cos, sin, sqrt, hypot
 from statistics import fmean
 ANGLE=math.radians(3)
 RADII=[round(.02+.04*i,5) for i in range(12)]
-LEVELS={'pilot':.70,'standard':1.,'fine':1.4,'finer':1.96}
+LEVELS={'pilot':.70,'standard':1.04,'fine':1.4,'finer':1.96}
 
 def fit(blob,job):
     """Require complete uniform rings and check every input meridian coordinate."""
@@ -113,8 +113,8 @@ def prepare(case,job,geom,speed,steps):
     for p in (case/'0').iterdir():
         s=p.read_text().replace('boundaryField\n{','boundaryField\n{\n    wedgeA { type wedge; }\n    wedgeB { type wedge; }')
         s=s.replace('type nutkWallFunction;', 'type nutLowReWallFunction;')
-        s=s.replace('type kqRWallFunction; value uniform ', 'type fixedValue; value uniform 0; // ')
-        s=re.sub(r'type fixedValue; value uniform 0; // [^}]*}', 'type fixedValue; value uniform 0; }',s)
+        s=s.replace('type kqRWallFunction; value uniform ', 'type fixedValue; value uniform 1e-10; // ')
+        s=re.sub(r'type fixedValue; value uniform 1e-10; // [^}]*}', 'type fixedValue; value uniform 1e-10; }',s)
         p.write_text(s)
     path=case/'system/controlDict'
     # Keep centerline samples strictly inside the first wedge cell.
@@ -125,5 +125,6 @@ def prepare(case,job,geom,speed,steps):
     path=case/'system/fvSolution'
     s=path.read_text().replace('consistent yes','consistent no').replace('nNonOrthogonalCorrectors 1','nNonOrthogonalCorrectors 0')
     s=s.replace('smoother GaussSeidel;', 'smoother DICGaussSeidel; nPreSweeps 1; nPostSweeps 2; nCellsInCoarsestLevel 30; maxIter 80;')
+    s=s.replace('relTol 0.05;', 'relTol 0.002;',1).replace('maxIter 80;', 'maxIter 120;')
     s=s.replace('p 0.3;', 'p 0.23;').replace('U 0.7; k 0.6; omega 0.6;', 'U 0.55; k 0.5; omega 0.5;')
     path.write_text(s)

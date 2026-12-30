@@ -256,11 +256,22 @@ def solve_level(root, job, geom, blob, mode, version, args):
     steps = args.iterations
     print('Mesh level '+mode, flush=True)
     mesh_case = root/'mesh'
-    mesh = write_mesh(mesh_case, job, blob, geom, steps, mode)
+    import axis
+    shape = args.axis_fit
+    if shape:
+        # Retain the exact input STL for surface checks. The smooth profile
+        # defines a different discretisation, reported explicitly in the result.
+        axis.prepare(mesh_case,job,geom,job['speeds'][0],steps)
+        stl=mesh_case/'constant/triSurface/hull.stl'
+        stl.parent.mkdir(parents=True,exist_ok=True)
+        stl.write_bytes(blob)
+        mesh=axis.mesh(mesh_case,job,shape,mode)
+    else:
+        mesh = write_mesh(mesh_case, job, blob, geom, steps, mode)
     flows = []
     for i, speed in enumerate(job['speeds']):
         case = root/f'speed-{i+1:02d}'
-        write_flow(case, job, geom, speed, steps)
+        (axis.prepare if shape else write_flow)(case,job,geom,speed,steps)
         flows.append((case, speed))
     if args.prepare:
         print(f'Prepared {len(flows)} cases in {root}. No utilities or solver were run. No results.')
@@ -268,8 +279,9 @@ def solve_level(root, job, geom, blob, mode, version, args):
     surface = launch(mesh_case, 'surfaceCheck', '-checkSelfIntersection', 'constant/triSurface/hull.stl')
     require('Surface is closed' in surface and 'Surface is not self-intersecting' in surface,
             'OpenFOAM did not confirm a closed, intersection-free hull. Inspect log.surfaceCheck')
-    launch(mesh_case, 'blockMesh')
-    launch(mesh_case, 'snappyHexMesh', '-overwrite')
+    if not shape:
+        launch(mesh_case, 'blockMesh')
+        launch(mesh_case, 'snappyHexMesh', '-overwrite')
     check = launch(mesh_case, 'checkMesh')
     mesh_dir = mesh_case/'constant/polyMesh'
     mesh.update(check_mesh(check, (mesh_dir/'boundary').read_text()))
@@ -279,13 +291,15 @@ def solve_level(root, job, geom, blob, mode, version, args):
         shutil.copytree(mesh_dir, case/'constant/polyMesh')
         log = launch(case, 'simpleFoam')
         try:
-            result = analyse(case, job, geom, speed, steps, log, version)
+            result = analyse(case, job, geom, speed, steps, log, version, bool(shape))
         except RegridRequired as error:
             # Check all remaining speeds. A residual, force or other hard failure
             # on any speed must override a missing-station retry.
             rejected.append(str(error))
             continue
-        if not result['quality']['meanYPlusIn30To300']:
+        if shape and result['quality']['yPlus']['mean']>2:
+            print('Caution: mean wall y+ above 2 in the wall-resolved mesh.')
+        elif not shape and not result['quality']['meanYPlusIn30To300']:
             print('Caution: mean wall y+ outside 30 to 300. Inspect resolution and wall treatment.')
         print(f"{speed:g} m/s  Cd {result['cd']:.6g}  drag {result['dragN']:.6g} N")
         runs.append(result)
@@ -296,6 +310,12 @@ def solve_level(root, job, geom, blob, mode, version, args):
 
 def run(args):
     job, blob, geom = read_case(args.archive)
+    import axis
+    mesher = getattr(args,'mesher','auto')
+    args.axis_fit = None if mesher == 'snappy' else axis.fit(blob,job)
+    require(mesher!='axisymmetric' or args.axis_fit, 'Hull does not match the supported axisymmetric profile')
+    if args.iterations is None:args.iterations=1900 if args.axis_fit else 800
+    print('Mesh method:', 'resolved axisymmetric wedge' if args.axis_fit else '3D snappyHexMesh')
     root = (args.out or args.archive.parent/('foam-'+job['jobId'])).resolve()
     require(not root.exists(), 'Choose a new directory with --out. Refusing to overwrite '+str(root))
     require(100 <= args.iterations <= 10000, 'Set --iterations from 100 through 10000')
@@ -380,6 +400,8 @@ def run(args):
               'solver': {'name': 'simpleFoam', 'distribution': 'OpenFOAM.com', 'version': version,
                          'model': 'kOmegaSST', 'mode': 'steady RANS, fixed hull'},
               'coupling': job['coupling'], 'refinement': refinement, 'runs': runs}
+    if args.axis_fit:
+        output['diskRadii'] = axis.RADII
     temp = root/'results.tmp'
     dump(temp, output)
     temp.replace(root/'results.json')
@@ -392,7 +414,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path, help='Flusim case ZIP')
     parser.add_argument('--out', type=Path, help='new directory, default foam-<jobId> beside archive')
-    parser.add_argument('--iterations', type=int, default=800, help='SIMPLE iterations per speed')
+    parser.add_argument('--iterations', type=int, help='SIMPLE iterations per speed, default 1900 for wedge and 800 for 3D')
+    parser.add_argument('--mesher',choices=['auto','axisymmetric','snappy'],default='auto',help='Select mesh family. Auto requires circular rings and matching elliptical caps for the wedge.')
     start = parser.add_mutually_exclusive_group()
     start.add_argument('--fine', action='store_true', help='start at 1.5x base resolution per axis')
     start.add_argument('--pilot', action='store_true', help='coarse test mesh, same numerical gates')
