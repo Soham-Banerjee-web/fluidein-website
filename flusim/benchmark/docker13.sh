@@ -6,7 +6,7 @@ docker run --rm -e RUN --entrypoint /bin/bash -e HOSTID="$(id -u)" -v "$PWD:/stu
   dpkg -l | grep openfoam
   ls /etc/apt/sources.list.d
   export DEBIAN_FRONTEND=noninteractive
-  if [ ! -x /usr/lib/openfoam/openfoam2606/wmake/wmake ]; then
+  if [[ "$RUN" != mesh-* && "$RUN" != vp-*-disk-* ]] && [ ! -x /usr/lib/openfoam/openfoam2606/wmake/wmake ]; then
     apt-get update
     apt-cache search openfoam2606
     apt-get install -y --no-install-recommends openfoam2606-dev build-essential

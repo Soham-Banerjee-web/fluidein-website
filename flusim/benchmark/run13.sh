@@ -1,6 +1,6 @@
 source /usr/lib/openfoam/openfoam2606/etc/bashrc
 set -e
-command -v wmake
+if [[ "$RUN" != mesh-* && "$RUN" != vp-*-disk-* ]]; then command -v wmake; fi
 command -v pimpleFoam
 cd sweepCase
 if [ -f condition.json ]; then

@@ -1,4 +1,4 @@
-name: Flusim SVA VP1304 measured wake and disk control
+name: Flusim 1.3 four-grid mesh qualification
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -7,11 +7,11 @@ permissions:
 jobs:
   simulation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        row: ["vp-16-disk-1","vp-16-rotor-1"]
+        row: ["mesh-pilot-trim-1","mesh-standard-selected-1","mesh-standard-trim-1","mesh-fine-selected-1","mesh-fine-trim-1","mesh-finer-selected-1","mesh-finer-trim-1"]
     env:
       RUN: ${{ matrix.row }}
     steps:
@@ -19,22 +19,6 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: flusim/benchmark
-      - name: Identify public SVA measurement format
-        if: matrix.row == 'vp-16-disk-1'
-        continue-on-error: true
-        run: |
-          curl --fail --location --max-time 45 -o /tmp/vp1304-ldv.zip https://www.sva-potsdam.de/wp-content/uploads/2016/03/Velocities-_0.100D.zip
-          sha256sum /tmp/vp1304-ldv.zip
-          python3 -m pip install -q xlrd==2.0.2
-          python3 - <<'PY'
-          import xlrd,zipfile
-          book=xlrd.open_workbook(file_contents=zipfile.ZipFile('/tmp/vp1304-ldv.zip').read('Velocities _0.100D.xls'))
-          print('SHEETS',book.sheet_names())
-          for s in book.sheets()[:2]:
-              print(s.name,s.nrows,s.ncols)
-              for i in range(min(14,s.nrows)):
-                  print('SVA',i,s.row_values(i)[:13])
-          PY
       - name: Set up CFD conditions
         working-directory: flusim/benchmark
         run: |
