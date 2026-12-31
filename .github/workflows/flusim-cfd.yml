@@ -1,4 +1,4 @@
-name: Flusim v1.3 benchmark wall layer comparison
+name: Flusim v1.3 benchmark mixed thickness fins
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ["100-finer-selected", "85-finer-selected", "85-finer-trim", "45-standard-selected"]
+        variant: ["45-standard-selected", "45-standard-trim"]
     env:
       VARIANT: ${{ matrix.variant }}
     defaults:
@@ -27,7 +27,7 @@ jobs:
       - name: Run OpenFOAM v2606
         run: |
           export RUN=mesh-recheck
-          if [[ "$VARIANT" == "85-finer-selected" ]]; then export RUN=trial-recheck; fi
+          if [[ "$VARIANT" == "45-standard-selected" ]]; then export RUN=trial-recheck; fi
           bash docker13.sh
       - name: Extract surface evidence
         if: always()
