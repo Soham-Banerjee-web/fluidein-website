@@ -1,6 +1,6 @@
 set -eu
 image="opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb"
-docker run --rm --entrypoint /bin/bash -e HOSTID="$(id -u)" -v "$PWD:/study" -w /study "$image" -c '
+docker run --rm -e RUN --entrypoint /bin/bash -e HOSTID="$(id -u)" -v "$PWD:/study" -w /study "$image" -c '
   set -e
   cat /etc/os-release
   dpkg -l | grep openfoam

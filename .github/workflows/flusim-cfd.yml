@@ -1,53 +1,69 @@
-name: Flusim transient powered assembly
+name: Flusim SVA VP1304 measured wake and disk control
 on:
   push:
     branches: [flusim/cfd-validation-09]
 permissions:
   contents: read
 jobs:
-  pilot:
+  simulation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        row: ["vp-16-disk-1","vp-16-rotor-1"]
+    env:
+      RUN: ${{ matrix.row }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           sparse-checkout: flusim/benchmark
       - name: Identify public SVA measurement format
+        if: matrix.row == 'vp-16-disk-1'
         continue-on-error: true
         run: |
-          curl --fail --location --max-time 45 -o /tmp/vp1304-ldv.zip https://www.sva-potsdam.de/wp-content/uploads/2016/03/Velocities-_0.200D.zip
-          echo "75edb483d6d76ae398bc10a6fc2e8cae9dda6a798a2a869b9a07c698a2debe30  /tmp/vp1304-ldv.zip" | sha256sum -c -
+          curl --fail --location --max-time 45 -o /tmp/vp1304-ldv.zip https://www.sva-potsdam.de/wp-content/uploads/2016/03/Velocities-_0.100D.zip
+          sha256sum /tmp/vp1304-ldv.zip
           python3 -m pip install -q xlrd==2.0.2
           python3 - <<'PY'
           import xlrd,zipfile
-          book=xlrd.open_workbook(file_contents=zipfile.ZipFile('/tmp/vp1304-ldv.zip').read('Velocities _0.200D.xls'))
+          book=xlrd.open_workbook(file_contents=zipfile.ZipFile('/tmp/vp1304-ldv.zip').read('Velocities _0.100D.xls'))
           print('SHEETS',book.sheet_names())
           for s in book.sheets()[:2]:
               print(s.name,s.nrows,s.ncols)
               for i in range(min(14,s.nrows)):
                   print('SVA',i,s.row_values(i)[:13])
           PY
-      - name: Prepare canonical powered trial
+      - name: Set up CFD conditions
         working-directory: flusim/benchmark
-        run: python3 -B study13.py make
-      - name: Mesh and solve
+        run: |
+          IFS=- read -r stage grid pose divisor <<<"$RUN"
+          if [ "$stage" = vp ]; then
+            python3 -B vp1304.py make --model "$pose" --grid "$grid" --dt "$divisor"
+          else
+            STAGE=$stage GRID=$grid POSE=$pose DIVISOR=$divisor python3 -B study13.py make
+          fi
+      - name: Execute OpenFOAM v2606
         working-directory: flusim/benchmark
         run: bash docker13.sh
-      - name: Assess
+      - name: Inspect actual output
         if: always()
         working-directory: flusim/benchmark
         run: |
-          for f in sweepCase/log.*; do echo "$f"; tail -55 "$f" | cut -c1-210; done
-          python3 -B study13.py report
+          for f in sweepCase/log.*; do echo "$f"; tail -55 "$f" | cut -c1-230; done
+          if [[ "$RUN" == vp-* ]]; then
+            python3 -B vp1304.py report
+          else
+            python3 -B study13.py report
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: transient-pilot
+          name: transient-${{ matrix.row }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/log.*
             flusim/benchmark/sweepCase/postProcessing/
             flusim/benchmark/sweepCase/constant/polyMesh/boundary
             flusim/benchmark/sweepCase/*.json
-
