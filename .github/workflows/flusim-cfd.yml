@@ -1,55 +1,204 @@
-name: Flusim 1.3 1.50 mm fin meshes
+name: Flusim finer step deflected AUV with corrected startup
 on:
   push:
     branches: [flusim/cfd-validation-09]
 permissions:
   contents: read
 jobs:
-  simulation:
+  pilot-selected-2-s1:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        row: ["mesh-finer-selected-1","mesh-finer-trim-1"]
+    timeout-minutes: 355
     env:
+      SEG: pilot-selected-2-s1
+      PREVIOUS: pilot-selected-2-s0
       LAYER: edge
-      FIN_LEVEL: "1"
-      RUN: ${{ matrix.row }}
-    steps:
+      STYLE: "1"
+      PISO: "1"
+      WALL_CLOSURE: spalding
+      RUN: full-pilot-selected-2
+      STAGE: full
+      GRID: pilot
+      POSE: selected
+      DIVISOR: 2
+    steps: &startCase
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           sparse-checkout: flusim/benchmark
-      - name: Set up CFD conditions
+      - name: Build case
+        working-directory: flusim/benchmark
+        run: python3 -B study13.py make
+      - name: OpenFOAM transient segment
         working-directory: flusim/benchmark
         run: |
-          IFS=- read -r stage grid pose divisor <<<"$RUN"
-          if [ "$stage" = vp ]; then
-            python3 -B vp1304.py make --model "$pose" --grid "$grid" --dt "$divisor"
+          if test -f sweepCase/checkpoint13.json; then
+            python3 -B segment13.py begin sweepCase
           else
-            STAGE=$stage GRID=$grid POSE=$pose DIVISOR=$divisor python3 -B study13.py make
+            python3 -B segment13.py begin sweepCase --until 0.03
           fi
-      - name: Execute OpenFOAM v2606
-        working-directory: flusim/benchmark
-        run: bash docker13.sh
-      - name: Inspect actual output
-        if: always()
+          cp sweepCase/system/fvSolution normalSolution
+          sed -i -e 's/nOuterCorrectors 1;/nOuterCorrectors 2;/' -e 's/nNonOrthogonalCorrectors 0;/nNonOrthogonalCorrectors 1;/' sweepCase/system/fvSolution
+          grep -q 'nOuterCorrectors 2;' sweepCase/system/fvSolution
+          grep -q 'nNonOrthogonalCorrectors 1;' sweepCase/system/fvSolution
+          cp sweepCase/system/fvSolution sweepCase/history13/fvSolution.startup
+          bash docker13.sh
+          mv normalSolution sweepCase/system/fvSolution
+          python3 -c "import re;times=re.findall(r'^Time = (.*)',open('sweepCase/log.pimpleFoam').read(),re.M);assert abs(float(times[-1])-.03)<1e-11"
+      - name: Check fields and clocks
+        id: checkpoint
         working-directory: flusim/benchmark
         run: |
-          for f in sweepCase/log.*; do echo "$f"; tail -55 "$f" | cut -c1-230; done
-          if [[ "$RUN" == vp-* ]]; then
-            python3 -B vp1304.py report
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
           else
             python3 -B study13.py report
           fi
       - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          path: flusim/benchmark/next.tar
+          retention-days: 2
+          compression-level: 1
+      - name: Log observed progress
+        if: always()
+        working-directory: flusim/benchmark
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -30 "$f" | cut -c1-230; done
+          cat sweepCase/checkpoint13.json || true
+          for f in sweepCase/history13/*/log.pimpleFoam; do tail -22 "$f" | cut -c1-235; done || true
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: transient-${{ matrix.row }}
+          name: evidence-${{ env.SEG }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/history13/fvSolution.startup
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
             flusim/benchmark/sweepCase/postProcessing/
             flusim/benchmark/sweepCase/constant/polyMesh/boundary
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+  pilot-selected-2-s2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: pilot-selected-2-s1
+    if: needs.pilot-selected-2-s1.outputs.more == 'yes'
+    env:
+      SEG: pilot-selected-2-s2
+      PREVIOUS: pilot-selected-2-s1
+      LAYER: edge
+      STYLE: "1"
+      PISO: "1"
+      WALL_CLOSURE: spalding
+      RUN: full-pilot-selected-2
+      STAGE: full
+      GRID: pilot
+      POSE: selected
+      DIVISOR: 2
+    steps: &continueCase
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: flusim/benchmark
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-${{ env.PREVIOUS }}
+          path: flusim/benchmark
+      - name: Restore checked mesh and fields
+        working-directory: flusim/benchmark
+        run: tar -xf next.tar && mv next.tar previous.tar
+      - name: OpenFOAM transient segment
+        working-directory: flusim/benchmark
+        run: |
+          if test -f sweepCase/checkpoint13.json; then
+            python3 -B segment13.py begin sweepCase
+          else
+            python3 -B segment13.py begin sweepCase --until 0.03
+          fi
+          bash docker13.sh
+      - name: Check fields and clocks
+        id: checkpoint
+        working-directory: flusim/benchmark
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            python3 -B study13.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          path: flusim/benchmark/next.tar
+          retention-days: 2
+          compression-level: 1
+      - name: Log observed progress
+        if: always()
+        working-directory: flusim/benchmark
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -30 "$f" | cut -c1-230; done
+          cat sweepCase/checkpoint13.json || true
+          for f in sweepCase/history13/*/log.pimpleFoam; do tail -22 "$f" | cut -c1-235; done || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/log.*
             flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/history13/fvSolution.startup
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+            flusim/benchmark/sweepCase/constant/polyMesh/boundary
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+  pilot-selected-2-s3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: pilot-selected-2-s2
+    if: needs.pilot-selected-2-s2.outputs.more == 'yes'
+    env:
+      SEG: pilot-selected-2-s3
+      PREVIOUS: pilot-selected-2-s2
+      LAYER: edge
+      STYLE: "1"
+      PISO: "1"
+      WALL_CLOSURE: spalding
+      RUN: full-pilot-selected-2
+      STAGE: full
+      GRID: pilot
+      POSE: selected
+      DIVISOR: 2
+    steps: *continueCase
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+  pilot-selected-2-s4:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: pilot-selected-2-s3
+    if: needs.pilot-selected-2-s3.outputs.more == 'yes'
+    env:
+      SEG: pilot-selected-2-s4
+      PREVIOUS: pilot-selected-2-s3
+      LAYER: edge
+      STYLE: "1"
+      PISO: "1"
+      WALL_CLOSURE: spalding
+      RUN: full-pilot-selected-2
+      STAGE: full
+      GRID: pilot
+      POSE: selected
+      DIVISOR: 2
+    steps: *continueCase
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
