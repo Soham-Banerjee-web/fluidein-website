@@ -20,5 +20,11 @@ topoSet > log.topoSet 2>&1
 echo "FoamFile { version 2.0; format ascii; class dictionary; object decomposeParDict; } numberOfSubdomains 4; method scotch;" > system/decomposeParDict
 decomposePar > log.decomposePar 2>&1
 fi
-timeout 18900 mpirun --oversubscribe -np 4 pimpleFoam -parallel > log.pimpleFoam 2>&1
+if [[ "$RUN" == full-* ]]; then
+   if [[ -f checkpoint13.json ]]; then budget=18300; else budget=16200; fi
+   ( sleep "$budget"; echo action=writeNow > STOP13 ) &
+   timer=$!
+   trap 'kill "$timer" 2>/dev/null || true' EXIT
+fi
+timeout 18700 mpirun --oversubscribe -np 4 pimpleFoam -parallel > log.pimpleFoam 2>&1
 

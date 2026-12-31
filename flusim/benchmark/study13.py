@@ -47,7 +47,7 @@ def prepare(case, grid, pose, divisor, mode='full'):
             s=s.replace("featureAngle 65;","featureAngle 95;").replace("minFaceWeight 0.05;", "minFaceWeight 0.01;").replace("minVolRatio 0.01;","minVolRatio 0.001;")
         if variant in ('prism','edge'):
             s=s.replace('minDeterminant 0.001;', 'minDeterminant 1e-7;').replace('minFaceWeight 0.05;','minFaceWeight 0.005;')
-            if True:s=s.replace('minTetQuality 1e-15;','minTetQuality -1e30;')
+            s=s.replace('minTetQuality 1e-15;','minTetQuality -1e30;')
             s=s.replace('minVolRatio 0.01;','minVolRatio 0.001;')
             if style in (2,8):s=s.replace('nBufferCellsNoExtrude 0;', 'nBufferCellsNoExtrude 1;')
             if variant=='edge':
@@ -74,6 +74,19 @@ def prepare(case, grid, pose, divisor, mode='full'):
     ctrl.write_text(s)
     m['numerics']={'maxStepUsed':.99*cfg['maxDeltaT'],'outer':2,'pressure':2,'nonOrthogonal':1,
                     'scheme':'backward, linearUpwind grad(U)'}
+    if os.getenv('WALL_CLOSURE','resolved')=='spalding':
+        f=case/'0/nut'
+        f.write_text(f.read_text().replace('type nutLowReWallFunction;', 'type nutUSpaldingWallFunction; maxIter 100; tolerance 1e-7;'))
+        f=case/'0/k'
+        f.write_text(f.read_text().replace('type kLowReWallFunction;', 'type kqRWallFunction;'))
+        m['numerics']['wallClosure']='Spalding diagnostic'
+    if os.getenv('PISO','0')=='1':
+        f=case/'system/fvSolution'
+        f.write_text(f.read_text().replace("nOuterCorrectors 2;", "nOuterCorrectors 1;")
+                     .replace("nNonOrthogonalCorrectors 1;", "nNonOrthogonalCorrectors 0;")
+                     .replace("tolerance 1e-8;", "tolerance 1e-6;")
+                     .replace("tolerance 1e-9;", "tolerance 1e-7;"))
+        m['numerics'].update(outer=1,nonOrthogonal=0,pTolerance=1e-6,fieldTolerance=1e-7)
     sweep.save(case/'condition.json',m)
     print('INPUT',grid,pose,mode,m['condition'],cfg)
     return m
@@ -116,6 +129,7 @@ def report(case):
     out={k:m[k] for k in ('stage','grid','condition','pose','divisor','numerics','archiveSha256','timing')}
     out.update(databaseReleased=False,screenPassed=False,issues=[],complete=False,
                commit=os.getenv('GITHUB_SHA'),runId=os.getenv('GITHUB_RUN_ID'))
+    out['rotor']=m['rotor13']
     try:
         mesh=mesh_read(case,m)
         out.update(meshSha256=mesh['meshSha256'],cells=mesh['cells'],mesh=mesh)
@@ -146,6 +160,21 @@ def report(case):
             entry,_=hist.loads(case/'postProcessing'/d,times,win,back,m['hinges'].get(k))
             out['diagnosticLoads'][k]=entry
         out['complete']=True
+        if not mesh['layerPassed'] or 'wallClosure' in m['numerics']:
+            out['issues'].append('Descriptive means only. Unqualified wall treatment.')
+            try:
+                _,out['quality']=hist.solver_clock(log,cfg)
+            except ValueError as err:out['issues'].append(str(err))
+            raw=hist.records(hist.run.monitor(case/'postProcessing/wake','U'),3*len(m['wakePositions']),times,win.first)
+            out['diagnosticWakeBody']=[sweep.transform(back,[win.mean([r[i+j] for r in raw]) for j in range(3)]) for i in range(0,len(raw[0]),3)]
+            wall=hist.run.monitor(case/'postProcessing/wall','yPlus.dat')
+            measured={p:[] for p in m['patches']}
+            for line in wall.read_text().splitlines():
+                parts=line.split('#')[0].split()
+                if len(parts)==5 and float(parts[0])>=cfg['start']:
+                    measured[parts[1]].append(list(map(float,parts[2:])))
+            out['actualYPlus']={p:dict(meanMin=min(x[2] for x in series),meanMax=max(x[2] for x in series),peak=max(x[1] for x in series)) for p,series in measured.items() if series}
+            return
         point=hist.reduce_case(case,m,mesh,log)
         out.update(point)
         out.pop('diagnosticLoads')
