@@ -1,4 +1,4 @@
-name: Flusim MPI checkpoint continuity
+name: Flusim graded prism transitions
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -7,11 +7,11 @@ permissions:
 jobs:
   simulation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        row: ["trial-pilot-selected-1"]
+        row: ["mesh-pilot-selected-1","mesh-pilot-selected-2","mesh-pilot-selected-4","mesh-pilot-selected-8","mesh-pilot-trim-2"]
     env:
       LAYER: prism
       RUN: ${{ matrix.row }}
@@ -31,26 +31,18 @@ jobs:
           fi
       - name: Execute OpenFOAM v2606
         working-directory: flusim/benchmark
-        run: |
-          python3 -B segment13.py begin sweepCase --until 0.0006
-          bash docker13.sh
-          ls -la sweepCase/processor0/0.0006 || true
-          cat sweepCase/processor0/0.0006/uniform/time || true
-          python3 -B segment13.py seal sweepCase --tar next.tar
-          python3 -B segment13.py begin sweepCase --until 0.0016
-          bash docker13.sh
-          python3 -B segment13.py seal sweepCase --tar final.tar
-          cat sweepCase/checkpoint13.json
+        run: bash docker13.sh
       - name: Inspect actual output
         if: always()
         working-directory: flusim/benchmark
         run: |
+          grep -A14 -m1 "Checking mesh with layer" sweepCase/log.snappyHexMesh || true
+          grep -E 'Added .*%|Extruding .*%' sweepCase/log.snappyHexMesh | head -14 || true
           for f in sweepCase/log.*; do echo "$f"; tail -55 "$f" | cut -c1-230; done
           if [[ "$RUN" == vp-* ]]; then
             python3 -B vp1304.py report
           else
-            if test -f sweepCase/checkpoint13.json; then cat sweepCase/checkpoint13.json; fi
-            for f in sweepCase/postProcessing/wall/*/yPlus.dat; do head -12 "$f" || true; done
+            python3 -B study13.py report
           fi
       - uses: actions/upload-artifact@v4
         if: always()

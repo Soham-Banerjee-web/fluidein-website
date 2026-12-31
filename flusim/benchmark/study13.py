@@ -43,8 +43,9 @@ def prepare(case, grid, pose, divisor, mode='full'):
             s=s.replace("featureAngle 65;","featureAngle 95;").replace("minFaceWeight 0.05;", "minFaceWeight 0.01;").replace("minVolRatio 0.01;","minVolRatio 0.001;")
         if variant=='prism':
             s=s.replace('minDeterminant 0.001;', 'minDeterminant 1e-7;').replace('minFaceWeight 0.05;','minFaceWeight 0.005;')
-            if style in (2,8):s=s.replace('minTetQuality 1e-15;','minTetQuality -1e30;')
-            s=s.replace('nBufferCellsNoExtrude 0;', 'nBufferCellsNoExtrude -1;')
+            if True:s=s.replace('minTetQuality 1e-15;','minTetQuality -1e30;')
+            s=s.replace('minVolRatio 0.01;','minVolRatio 0.001;')
+            if style in (2,8):s=s.replace('nBufferCellsNoExtrude 0;', 'nBufferCellsNoExtrude 1;')
             m['mesh']['prismStyle']=style
         f.write_text(s)
     m['mesh']['layerVariant']=variant
