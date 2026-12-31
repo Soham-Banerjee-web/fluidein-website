@@ -1,4 +1,4 @@
-name: Flusim 1.3 symmetric refinement of the revised wall mesh
+name: Flusim 1.3 SVA wake at 40 and 48 cells per diameter
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -7,13 +7,12 @@ permissions:
 jobs:
   simulation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 70
+    timeout-minutes: 347
     strategy:
       fail-fast: false
       matrix:
-        row: ["mesh-pilot-trim-1","mesh-standard-trim-1","mesh-fine-selected-1","mesh-fine-trim-1","mesh-finer-selected-1","mesh-finer-trim-1"]
+        row: ["vp-40-rotor-1","vp-48-rotor-1","vp-48-rotor-2","vp-48-rotor-4","vp-48-disk-1"]
     env:
-      LAYER: edge
       RUN: ${{ matrix.row }}
     steps:
       - uses: actions/checkout@v6
