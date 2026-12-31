@@ -3,6 +3,7 @@ set -e
 if [[ "$RUN" != mesh-* && "$RUN" != vp-*-disk-* ]]; then command -v wmake; fi
 command -v pimpleFoam
 cd sweepCase
+if [ ! -f checkpoint13.json ]; then
 if [ -f condition.json ]; then
 surfaceCheck -checkSelfIntersection constant/triSurface/assembly.stl > log.surfaceCheck 2>&1
 grep -q "Surface is not self-intersecting" log.surfaceCheck
@@ -18,5 +19,6 @@ if [[ "$RUN" == mesh-* ]]; then exit 0; fi
 topoSet > log.topoSet 2>&1
 echo "FoamFile { version 2.0; format ascii; class dictionary; object decomposeParDict; } numberOfSubdomains 4; method scotch;" > system/decomposeParDict
 decomposePar > log.decomposePar 2>&1
+fi
 timeout 18900 mpirun --oversubscribe -np 4 pimpleFoam -parallel > log.pimpleFoam 2>&1
 
