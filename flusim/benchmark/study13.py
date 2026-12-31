@@ -24,12 +24,16 @@ def prepare(case, grid, pose, divisor, mode='full'):
     opts={'stock':(14,1.2), 'buffer':(14,1.2),'compact':(9,1.23),'compact-flat':(8,1.28)}
     if variant=='prism':
         opts['prism']=((14,1.2) if divisor in (1,2) else (9,1.23))
-    style=divisor if variant=='prism' and mode=='mesh' else 1
+    style=divisor if variant in ('prism','edge') and mode=='mesh' else int(os.getenv('STYLE','1'))
+    if variant=='edge':
+        opts['edge']=(10,1.28) if style in (1,2) else (14,1.2)
+        if mode=='mesh':divisor=1
     if variant=='prism' and mode=='mesh':divisor=1
     count,growth=opts[variant]
     original=wall13.apply
     def adjust(*args,**kwargs):
         kwargs.update(layers=count,growth=growth)
+        if variant=='edge' and style in (1,2):kwargs['target_yplus']=1.45
         return original(*args,**kwargs)
     wall13.apply=adjust
     try:
@@ -41,11 +45,14 @@ def prepare(case, grid, pose, divisor, mode='full'):
         s=f.read_text().replace("nBufferCellsNoExtrude 1;", "nBufferCellsNoExtrude "+("-1" if variant=="compact-flat" else "0")+";")
         if variant.startswith('compact'):
             s=s.replace("featureAngle 65;","featureAngle 95;").replace("minFaceWeight 0.05;", "minFaceWeight 0.01;").replace("minVolRatio 0.01;","minVolRatio 0.001;")
-        if variant=='prism':
+        if variant in ('prism','edge'):
             s=s.replace('minDeterminant 0.001;', 'minDeterminant 1e-7;').replace('minFaceWeight 0.05;','minFaceWeight 0.005;')
             if True:s=s.replace('minTetQuality 1e-15;','minTetQuality -1e30;')
             s=s.replace('minVolRatio 0.01;','minVolRatio 0.001;')
             if style in (2,8):s=s.replace('nBufferCellsNoExtrude 0;', 'nBufferCellsNoExtrude 1;')
+            if variant=='edge':
+                s=s.replace("featureAngle 65;", "featureAngle 120;").replace("nSmoothThickness 15;","nSmoothThickness 3;").replace("nSmoothNormals 5;","nSmoothNormals 8;")
+                s=s.replace("maxFaceThicknessRatio 0.5;","maxFaceThicknessRatio 0.8;")
             m['mesh']['prismStyle']=style
         f.write_text(s)
     m['mesh']['layerVariant']=variant

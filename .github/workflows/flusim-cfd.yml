@@ -1,4 +1,4 @@
-name: Flusim graded prism transitions
+name: Flusim wall edge and prism stack sensitivity
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -11,9 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        row: ["mesh-pilot-selected-1","mesh-pilot-selected-2","mesh-pilot-selected-4","mesh-pilot-selected-8","mesh-pilot-trim-2"]
+        row: ["mesh-pilot-selected-1","mesh-pilot-selected-2","mesh-pilot-selected-4","mesh-pilot-selected-8","mesh-standard-selected-1"]
     env:
-      LAYER: prism
+      LAYER: edge
       RUN: ${{ matrix.row }}
     steps:
       - uses: actions/checkout@v6
