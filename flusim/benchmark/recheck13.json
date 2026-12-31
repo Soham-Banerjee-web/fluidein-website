@@ -1,0 +1,110 @@
+{
+  "100-finer-selected": {
+    "snappy": "FoamFile\n{\n    version 2.0;\n    format ascii;\n    class dictionary;\n    object snappyHexMeshDict;\n}\ncastellatedMesh true;\nsnap true;\naddLayers true;\ngeometry\n{\n    hull.stl\n    {\n        type triSurfaceMesh;\n        name hull;\n    }\n    part_rudder.stl { type triSurfaceMesh; name part_rudder; }\n    part_elevator.stl { type triSurfaceMesh; name part_elevator; }\n    part_aileron_port.stl { type triSurfaceMesh; name part_aileron_port; }\n    part_aileron_starboard.stl { type triSurfaceMesh; name part_aileron_starboard; }\n\n    diskZone\n    {\n        type searchableCylinder;\n        point1 (-1.40094151294 -0.0489219556447 -0.0489517831989);\n        point2 (-1.13596479227 -0.0396687646617 -0.0396929519862);\n        radius 0.151599913836;\n    }\n    controlGap0 { type searchableBox; min (-0.853443853955 -0.0462510531587 0.0810956537121); max (-0.825755447884 -0.0202531352438 0.117257972318); }\n    controlGap1 { type searchableBox; min (-0.331250637804 0.123744188438 -0.0378581574526); max (-0.27918663513 0.194866746698 0.0146283433088); }\n    controlGap2 { type searchableBox; min (-0.31893589729 -0.215791325555 -0.035527980393); max (-0.267950494303 -0.144631070204 0.0169208417694); }\n    wakeBox\n    {\n        type searchableBox;\n        min (-6.09499955773 -0.386208570252 -0.367999991775);\n        max (1.19799991548 0.386208570252 0.367999991775);\n    }\n}\ncastellatedMeshControls\n{\n    maxLocalCells 5900000;\n    maxGlobalCells 5900000;\n    minRefinementCells 0;\n    nCellsBetweenLevels 3;\n    features ();\n    refinementSurfaces\n    {\n        part_rudder { level (7 7); patchInfo { type wall; } }\n        part_elevator { level (7 7); patchInfo { type wall; } }\n        part_aileron_port { level (7 7); patchInfo { type wall; } }\n        part_aileron_starboard { level (7 7); patchInfo { type wall; } }\n        hull { level (5 5); patchInfo { type wall; } }\n    }\n    resolveFeatureAngle 30;\n    refinementRegions\n    {\n        hull { mode distance; levels ((0.0149739572468 5)); }\n        part_rudder { mode distance; levels ((0.00299479144936 7) (0.0074869786234 6) (0.0179687486961 5)); }\n        part_elevator { mode distance; levels ((0.00299479144936 7) (0.0074869786234 6) (0.0179687486961 5)); }\n        part_aileron_port { mode distance; levels ((0.00299479144936 7) (0.0074869786234 6) (0.0179687486961 5)); }\n        part_aileron_starboard { mode distance; levels ((0.00299479144936 7) (0.0074869786234 6) (0.0179687486961 5)); }\n        diskZone { mode inside; levels ((1e15 6)); }\n        controlGap0 { mode inside; levels ((1e15 8)); }\n        controlGap1 { mode inside; levels ((1e15 7)); }\n        controlGap2 { mode inside; levels ((1e15 7)); }\n        wakeBox { mode inside; levels ((1e15 3)); }\n    }\n    locationInMesh (4.23889969242 0.420899969459 0.554299959779);\n    allowFreeStandingZoneFaces true;\n}\nsnapControls\n{\n    nSmoothPatch 3;\n    tolerance 2;\n    nSolveIter 40;\n    nRelaxIter 6;\n    nFeatureSnapIter 10;\n    implicitFeatureSnap true;\n    explicitFeatureSnap false;\n    multiRegionFeatureSnap false;\n}\naddLayersControls\n{\n    relativeSizes false;\n    layers\n    {\n        hull { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_rudder { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_elevator { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_aileron_port { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_aileron_starboard { nSurfaceLayers 10; minThickness 0.000200085801747; }\n    }\n    expansionRatio 1.28;\n    firstLayerThickness 5.18456958347e-05;\n    minThickness 0.000200085801747;\n    nGrow 0;\n    featureAngle 120;\n    nRelaxIter 8;\n    nSmoothSurfaceNormals 3;\n    nSmoothNormals 8;\n    nSmoothThickness 3;\n    maxFaceThicknessRatio 0.8;\n    maxThicknessToMedialRatio 0.50;\n    minMedialAxisAngle 90;\n    nBufferCellsNoExtrude 0;\n    nRelaxedIter 12;\n    nLayerIter 80;\n}\nwriteFlags (layerSets layerFields);\nmeshQualityControls\n{\n    maxNonOrtho 65;\n    maxBoundarySkewness 3.4;\n    maxInternalSkewness 3.5;\n    maxConcave 80;\n    minVol 1.21669973514e-14;\n    minTetQuality 1e-15;\n    minArea -1;\n    minTwist 0.02;\n    minDeterminant 0.001;\n    minFaceWeight 0.05;\n    minVolRatio 0.01;\n    minTriangleTwist -1;\n    nSmoothScale 4;\n    errorReduction 0.75;\n    relaxed\n    {\n        minTetQuality -1e30;\n        minDeterminant 1e-7;\n        minFaceWeight 0.005;\n        minVolRatio 0.001;\n    }\n}\nmergeTolerance 1.0602680771e-07;\n",
+    "cap": 5900000,
+    "patchTargets": {
+      "hull": {
+        "level": 5,
+        "cell": 0.005989582898716132
+      },
+      "part_rudder": {
+        "level": 7,
+        "cell": 0.001497395724679033
+      },
+      "part_elevator": {
+        "level": 7,
+        "cell": 0.001497395724679033
+      },
+      "part_aileron_port": {
+        "level": 7,
+        "cell": 0.001497395724679033
+      },
+      "part_aileron_starboard": {
+        "level": 7,
+        "cell": 0.001497395724679033
+      }
+    },
+    "surfaceSha256": "3795be304df748d1d5e603a6617f11d48ebe2a59c55aba395c207a3994d57d6a"
+  },
+  "85-finer-trim": {
+    "snappy": "FoamFile\n{\n    version 2.0;\n    format ascii;\n    class dictionary;\n    object snappyHexMeshDict;\n}\ncastellatedMesh true;\nsnap true;\naddLayers true;\ngeometry\n{\n    hull.stl\n    {\n        type triSurfaceMesh;\n        name hull;\n    }\n    part_rudder.stl { type triSurfaceMesh; name part_rudder; }\n    part_elevator.stl { type triSurfaceMesh; name part_elevator; }\n    part_aileron_port.stl { type triSurfaceMesh; name part_aileron_port; }\n    part_aileron_starboard.stl { type triSurfaceMesh; name part_aileron_starboard; }\n\n    diskZone\n    {\n        type searchableCylinder;\n        point1 (-1.40094151294 -0.0489219556447 -0.0489517831989);\n        point2 (-1.13596479227 -0.0396687646617 -0.0396929519862);\n        radius 0.151599913836;\n    }\n    controlGap0 { type searchableBox; min (-0.853657003908 -0.0409218318895 0.0810643250423); max (-0.82591131302 -0.0148614442535 0.117315646244); }\n    controlGap1 { type searchableBox; min (-0.33116339911 0.124066363881 -0.0357167052127); max (-0.279506596244 0.194673724661 0.0162004428571); }\n    controlGap2 { type searchableBox; min (-0.318744281118 -0.215600661999 -0.0371045672783); max (-0.268105901713 -0.14495773764 0.0147769973334); }\n    wakeBox\n    {\n        type searchableBox;\n        min (-6.09499955773 -0.386207378159 -0.367999991775);\n        max (1.19799991548 0.386207378159 0.367999991775);\n    }\n}\ncastellatedMeshControls\n{\n    maxLocalCells 5900000;\n    maxGlobalCells 5900000;\n    minRefinementCells 0;\n    nCellsBetweenLevels 3;\n    features ();\n    refinementSurfaces\n    {\n        part_rudder { level (7 7); patchInfo { type wall; } }\n        part_elevator { level (7 7); patchInfo { type wall; } }\n        part_aileron_port { level (7 7); patchInfo { type wall; } }\n        part_aileron_starboard { level (7 7); patchInfo { type wall; } }\n        hull { level (5 5); patchInfo { type wall; } }\n    }\n    resolveFeatureAngle 30;\n    refinementRegions\n    {\n        hull { mode distance; levels ((0.0149739572468 5)); }\n        part_rudder { mode distance; levels ((0.00299479144936 7) (0.0074869786234 6) (0.0179687486961 5)); }\n        part_elevator { mode distance; levels ((0.00299479144936 7) (0.0074869786234 6) (0.0179687486961 5)); }\n        part_aileron_port { mode distance; levels ((0.00299479144936 7) (0.0074869786234 6) (0.0179687486961 5)); }\n        part_aileron_starboard { mode distance; levels ((0.00299479144936 7) (0.0074869786234 6) (0.0179687486961 5)); }\n        diskZone { mode inside; levels ((1e15 6)); }\n        controlGap0 { mode inside; levels ((1e15 8)); }\n        controlGap1 { mode inside; levels ((1e15 7)); }\n        controlGap2 { mode inside; levels ((1e15 7)); }\n        wakeBox { mode inside; levels ((1e15 3)); }\n    }\n    locationInMesh (4.23889969242 0.420899969459 0.554299959779);\n    allowFreeStandingZoneFaces true;\n}\nsnapControls\n{\n    nSmoothPatch 3;\n    tolerance 2;\n    nSolveIter 40;\n    nRelaxIter 6;\n    nFeatureSnapIter 10;\n    implicitFeatureSnap true;\n    explicitFeatureSnap false;\n    multiRegionFeatureSnap false;\n}\naddLayersControls\n{\n    relativeSizes false;\n    layers\n    {\n        hull { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_rudder { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_elevator { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_aileron_port { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_aileron_starboard { nSurfaceLayers 10; minThickness 0.000200085801747; }\n    }\n    expansionRatio 1.28;\n    firstLayerThickness 5.18456958347e-05;\n    minThickness 0.000200085801747;\n    nGrow 0;\n    featureAngle 120;\n    nRelaxIter 8;\n    nSmoothSurfaceNormals 3;\n    nSmoothNormals 8;\n    nSmoothThickness 3;\n    maxFaceThicknessRatio 0.8;\n    maxThicknessToMedialRatio 0.50;\n    minMedialAxisAngle 90;\n    nBufferCellsNoExtrude 0;\n    nRelaxedIter 12;\n    nLayerIter 80;\n}\nwriteFlags (layerSets layerFields);\nmeshQualityControls\n{\n    maxNonOrtho 65;\n    maxBoundarySkewness 3.4;\n    maxInternalSkewness 3.5;\n    maxConcave 80;\n    minVol 1.21669973514e-14;\n    minTetQuality 1e-15;\n    minArea -1;\n    minTwist 0.02;\n    minDeterminant 0.001;\n    minFaceWeight 0.05;\n    minVolRatio 0.01;\n    minTriangleTwist -1;\n    nSmoothScale 4;\n    errorReduction 0.75;\n    relaxed\n    {\n        minTetQuality -1e30;\n        minDeterminant 1e-7;\n        minFaceWeight 0.005;\n        minVolRatio 0.001;\n    }\n}\nmergeTolerance 1.0602680771e-07;\n",
+    "cap": 5900000,
+    "patchTargets": {
+      "hull": {
+        "level": 5,
+        "cell": 0.005989582898716132
+      },
+      "part_rudder": {
+        "level": 7,
+        "cell": 0.001497395724679033
+      },
+      "part_elevator": {
+        "level": 7,
+        "cell": 0.001497395724679033
+      },
+      "part_aileron_port": {
+        "level": 7,
+        "cell": 0.001497395724679033
+      },
+      "part_aileron_starboard": {
+        "level": 7,
+        "cell": 0.001497395724679033
+      }
+    },
+    "surfaceSha256": "0c8da0200a836378f1c2bc36e3434d94f8780ebb1c5e4475be22f836ec4b675c"
+  },
+  "85-finer-selected": {
+    "snappy": "FoamFile\n{\n    version 2.0;\n    format ascii;\n    class dictionary;\n    object snappyHexMeshDict;\n}\ncastellatedMesh true;\nsnap true;\naddLayers true;\ngeometry\n{\n    hull.stl\n    {\n        type triSurfaceMesh;\n        name hull;\n    }\n    part_rudder.stl { type triSurfaceMesh; name part_rudder; }\n    part_elevator.stl { type triSurfaceMesh; name part_elevator; }\n    part_aileron_port.stl { type triSurfaceMesh; name part_aileron_port; }\n    part_aileron_starboard.stl { type triSurfaceMesh; name part_aileron_starboard; }\n\n    diskZone\n    {\n        type searchableCylinder;\n        point1 (-1.40094151294 -0.0489219556447 -0.0489517831989);\n        point2 (-1.13596479227 -0.0396687646617 -0.0396929519862);\n        radius 0.151599913836;\n    }\n    controlGap0 { type searchableBox; min (-0.853443853955 -0.0462510531587 0.0810956537121); max (-0.825755447884 -0.0202531352438 0.117257972318); }\n    controlGap1 { type searchableBox; min (-0.331250637804 0.123744188438 -0.0378581574526); max (-0.27918663513 0.194866746698 0.0146283433088); }\n    controlGap2 { type searchableBox; min (-0.31893589729 -0.215791325555 -0.035527980393); max (-0.267950494303 -0.144631070204 0.0169208417694); }\n    wakeBox\n    {\n        type searchableBox;\n        min (-6.09499955773 -0.386208570252 -0.367999991775);\n        max (1.19799991548 0.386208570252 0.367999991775);\n    }\n}\ncastellatedMeshControls\n{\n    maxLocalCells 5900000;\n    maxGlobalCells 5900000;\n    minRefinementCells 0;\n    nCellsBetweenLevels 3;\n    features ();\n    refinementSurfaces\n    {\n        part_rudder { level (7 7); patchInfo { type wall; } }\n        part_elevator { level (7 7); patchInfo { type wall; } }\n        part_aileron_port { level (7 7); patchInfo { type wall; } }\n        part_aileron_starboard { level (7 7); patchInfo { type wall; } }\n        hull { level (5 5); patchInfo { type wall; } }\n    }\n    resolveFeatureAngle 30;\n    refinementRegions\n    {\n        hull { mode distance; levels ((0.0149739572468 5)); }\n        part_rudder { mode distance; levels ((0.00299479144936 7) (0.0074869786234 6) (0.0179687486961 5)); }\n        part_elevator { mode distance; levels ((0.00299479144936 7) (0.0074869786234 6) (0.0179687486961 5)); }\n        part_aileron_port { mode distance; levels ((0.00299479144936 7) (0.0074869786234 6) (0.0179687486961 5)); }\n        part_aileron_starboard { mode distance; levels ((0.00299479144936 7) (0.0074869786234 6) (0.0179687486961 5)); }\n        diskZone { mode inside; levels ((1e15 6)); }\n        controlGap0 { mode inside; levels ((1e15 8)); }\n        controlGap1 { mode inside; levels ((1e15 7)); }\n        controlGap2 { mode inside; levels ((1e15 7)); }\n        wakeBox { mode inside; levels ((1e15 3)); }\n    }\n    locationInMesh (4.23889969242 0.420899969459 0.554299959779);\n    allowFreeStandingZoneFaces true;\n}\nsnapControls\n{\n    nSmoothPatch 3;\n    tolerance 2;\n    nSolveIter 40;\n    nRelaxIter 6;\n    nFeatureSnapIter 10;\n    implicitFeatureSnap true;\n    explicitFeatureSnap false;\n    multiRegionFeatureSnap false;\n}\naddLayersControls\n{\n    relativeSizes false;\n    layers\n    {\n        hull { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_rudder { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_elevator { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_aileron_port { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_aileron_starboard { nSurfaceLayers 10; minThickness 0.000200085801747; }\n    }\n    expansionRatio 1.28;\n    firstLayerThickness 5.18456958347e-05;\n    minThickness 0.000200085801747;\n    nGrow 0;\n    featureAngle 120;\n    nRelaxIter 8;\n    nSmoothSurfaceNormals 3;\n    nSmoothNormals 8;\n    nSmoothThickness 3;\n    maxFaceThicknessRatio 0.8;\n    maxThicknessToMedialRatio 0.50;\n    minMedialAxisAngle 90;\n    nBufferCellsNoExtrude 0;\n    nRelaxedIter 12;\n    nLayerIter 80;\n}\nwriteFlags (layerSets layerFields);\nmeshQualityControls\n{\n    maxNonOrtho 65;\n    maxBoundarySkewness 3.4;\n    maxInternalSkewness 3.5;\n    maxConcave 80;\n    minVol 1.21669973514e-14;\n    minTetQuality 1e-15;\n    minArea -1;\n    minTwist 0.02;\n    minDeterminant 0.001;\n    minFaceWeight 0.05;\n    minVolRatio 0.01;\n    minTriangleTwist -1;\n    nSmoothScale 4;\n    errorReduction 0.75;\n    relaxed\n    {\n        minTetQuality -1e30;\n        minDeterminant 1e-7;\n        minFaceWeight 0.005;\n        minVolRatio 0.001;\n    }\n}\nmergeTolerance 1.0602680771e-07;\n",
+    "cap": 5900000,
+    "patchTargets": {
+      "hull": {
+        "level": 5,
+        "cell": 0.005989582898716132
+      },
+      "part_rudder": {
+        "level": 7,
+        "cell": 0.001497395724679033
+      },
+      "part_elevator": {
+        "level": 7,
+        "cell": 0.001497395724679033
+      },
+      "part_aileron_port": {
+        "level": 7,
+        "cell": 0.001497395724679033
+      },
+      "part_aileron_starboard": {
+        "level": 7,
+        "cell": 0.001497395724679033
+      }
+    },
+    "surfaceSha256": "0d143939c133ccf7c5ff039544f48f539cc5935fd3bcbdf682df2e9d155d0c73"
+  },
+  "45-standard-selected": {
+    "snappy": "FoamFile\n{\n    version 2.0;\n    format ascii;\n    class dictionary;\n    object snappyHexMeshDict;\n}\ncastellatedMesh true;\nsnap true;\naddLayers true;\ngeometry\n{\n    hull.stl\n    {\n        type triSurfaceMesh;\n        name hull;\n    }\n    part_rudder.stl { type triSurfaceMesh; name part_rudder; }\n    part_elevator.stl { type triSurfaceMesh; name part_elevator; }\n    part_aileron_port.stl { type triSurfaceMesh; name part_aileron_port; }\n    part_aileron_starboard.stl { type triSurfaceMesh; name part_aileron_starboard; }\n\n    diskZone\n    {\n        type searchableCylinder;\n        point1 (-1.40094151294 -0.0489219556447 -0.0489517831989);\n        point2 (-1.13596479227 -0.0396687646617 -0.0396929519862);\n        radius 0.151599913836;\n    }\n    controlGap0 { type searchableBox; min (-0.853443853955 -0.0462510531587 0.0810956537121); max (-0.825755447884 -0.0202531352438 0.117257972318); }\n    controlGap1 { type searchableBox; min (-0.331250637804 0.123744188438 -0.0378581574526); max (-0.27918663513 0.194866746698 0.0146283433088); }\n    controlGap2 { type searchableBox; min (-0.31893589729 -0.215791325555 -0.035527980393); max (-0.267950494303 -0.144631070204 0.0169208417694); }\n    wakeBox\n    {\n        type searchableBox;\n        min (-6.1058693743 -0.410166901847 -0.367999991775);\n        max (1.19799991548 0.410166901847 0.367999991775);\n    }\n}\ncastellatedMeshControls\n{\n    maxLocalCells 2200000;\n    maxGlobalCells 2200000;\n    minRefinementCells 0;\n    nCellsBetweenLevels 3;\n    features ();\n    refinementSurfaces\n    {\n        part_rudder { level (7 7); patchInfo { type wall; } }\n        part_elevator { level (8 8); patchInfo { type wall; } }\n        part_aileron_port { level (7 7); patchInfo { type wall; } }\n        part_aileron_starboard { level (7 7); patchInfo { type wall; } }\n        hull { level (5 5); patchInfo { type wall; } }\n    }\n    resolveFeatureAngle 30;\n    refinementRegions\n    {\n        hull { mode distance; levels ((0.0299479144936 5)); }\n        part_rudder { mode distance; levels ((0.00598958289872 7) (0.0149739572468 6) (0.0359374973923 5)); }\n        part_elevator { mode distance; levels ((0.00299479144936 8) (0.00598958289872 7) (0.0149739572468 6) (0.0359374973923 5)); }\n        part_aileron_port { mode distance; levels ((0.00598958289872 7) (0.0149739572468 6) (0.0359374973923 5)); }\n        part_aileron_starboard { mode distance; levels ((0.00598958289872 7) (0.0149739572468 6) (0.0359374973923 5)); }\n        diskZone { mode inside; levels ((1e15 6)); }\n        controlGap0 { mode inside; levels ((1e15 8)); }\n        controlGap1 { mode inside; levels ((1e15 7)); }\n        controlGap2 { mode inside; levels ((1e15 7)); }\n        wakeBox { mode inside; levels ((1e15 3)); }\n    }\n    locationInMesh (4.23889969242 0.420899969459 0.554299959779);\n    allowFreeStandingZoneFaces true;\n}\nsnapControls\n{\n    nSmoothPatch 3;\n    tolerance 2;\n    nSolveIter 40;\n    nRelaxIter 6;\n    nFeatureSnapIter 10;\n    implicitFeatureSnap true;\n    explicitFeatureSnap false;\n    multiRegionFeatureSnap false;\n}\naddLayersControls\n{\n    relativeSizes false;\n    layers\n    {\n        hull { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_rudder { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_elevator { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_aileron_port { nSurfaceLayers 10; minThickness 0.000200085801747; }\n        part_aileron_starboard { nSurfaceLayers 10; minThickness 0.000200085801747; }\n    }\n    expansionRatio 1.28;\n    firstLayerThickness 5.18456958347e-05;\n    minThickness 0.000200085801747;\n    nGrow 0;\n    featureAngle 120;\n    nRelaxIter 8;\n    nSmoothSurfaceNormals 3;\n    nSmoothNormals 8;\n    nSmoothThickness 3;\n    maxFaceThicknessRatio 0.8;\n    maxThicknessToMedialRatio 0.50;\n    minMedialAxisAngle 90;\n    nBufferCellsNoExtrude 0;\n    nRelaxedIter 12;\n    nLayerIter 80;\n}\nwriteFlags (layerSets layerFields);\nmeshQualityControls\n{\n    maxNonOrtho 65;\n    maxBoundarySkewness 3.4;\n    maxInternalSkewness 3.5;\n    maxConcave 80;\n    minVol 1.21669973514e-14;\n    minTetQuality 1e-15;\n    minArea -1;\n    minTwist 0.02;\n    minDeterminant 0.001;\n    minFaceWeight 0.05;\n    minVolRatio 0.01;\n    minTriangleTwist -1;\n    nSmoothScale 4;\n    errorReduction 0.75;\n    relaxed\n    {\n        minTetQuality -1e30;\n        minDeterminant 1e-7;\n        minFaceWeight 0.005;\n        minVolRatio 0.001;\n    }\n}\nmergeTolerance 1.0602680771e-07;\n",
+    "cap": 2200000,
+    "patchTargets": {
+      "hull": {
+        "level": 5,
+        "cell": 0.011979165797432264
+      },
+      "part_rudder": {
+        "level": 7,
+        "cell": 0.002994791449358066
+      },
+      "part_elevator": {
+        "level": 8,
+        "cell": 0.001497395724679033
+      },
+      "part_aileron_port": {
+        "level": 7,
+        "cell": 0.002994791449358066
+      },
+      "part_aileron_starboard": {
+        "level": 7,
+        "cell": 0.002994791449358066
+      }
+    },
+    "surfaceSha256": "5c4f3500066a35828429417edef86624f875196fbf0ab35a19273b4fa83d1813"
+  }
+}
