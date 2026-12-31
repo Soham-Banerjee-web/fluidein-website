@@ -1,4 +1,4 @@
-name: Flusim 1.3 four-grid mesh qualification
+name: Verify SVA VP1304 primary data and test setup
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -7,47 +7,23 @@ permissions:
 jobs:
   simulation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
-        row: ["mesh-pilot-trim-1","mesh-standard-selected-1","mesh-standard-trim-1","mesh-fine-selected-1","mesh-fine-trim-1","mesh-finer-selected-1","mesh-finer-trim-1"]
-    env:
-      RUN: ${{ matrix.row }}
+        plane: ["100","200"]
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          sparse-checkout: flusim/benchmark
-      - name: Set up CFD conditions
-        working-directory: flusim/benchmark
+      - name: Identify public SVA measurement format
         run: |
-          IFS=- read -r stage grid pose divisor <<<"$RUN"
-          if [ "$stage" = vp ]; then
-            python3 -B vp1304.py make --model "$pose" --grid "$grid" --dt "$divisor"
-          else
-            STAGE=$stage GRID=$grid POSE=$pose DIVISOR=$divisor python3 -B study13.py make
-          fi
-      - name: Execute OpenFOAM v2606
-        working-directory: flusim/benchmark
-        run: bash docker13.sh
-      - name: Inspect actual output
-        if: always()
-        working-directory: flusim/benchmark
-        run: |
-          for f in sweepCase/log.*; do echo "$f"; tail -55 "$f" | cut -c1-230; done
-          if [[ "$RUN" == vp-* ]]; then
-            python3 -B vp1304.py report
-          else
-            python3 -B study13.py report
-          fi
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: transient-${{ matrix.row }}
-          retention-days: 7
-          path: |
-            flusim/benchmark/sweepCase/log.*
-            flusim/benchmark/sweepCase/postProcessing/
-            flusim/benchmark/sweepCase/constant/polyMesh/boundary
-            flusim/benchmark/sweepCase/*.json
+          curl --fail --location --max-time 45 -o /tmp/vp1304-ldv.zip https://www.sva-potsdam.de/wp-content/uploads/2016/03/Velocities-_0.${{ matrix.plane }}D.zip
+          sha256sum /tmp/vp1304-ldv.zip
+          python3 -m pip install -q xlrd==2.0.2
+          python3 - <<'PY'
+          import xlrd,zipfile
+          book=xlrd.open_workbook(file_contents=zipfile.ZipFile('/tmp/vp1304-ldv.zip').read('Velocities _0.${{ matrix.plane }}D.xls'))
+          print('SHEETS',book.sheet_names())
+          for s in book.sheets()[:2]:
+              print(s.name,s.nrows,s.ncols)
+              for i in range(min(9,s.nrows)):
+                  print('SVA',i,s.row_values(i)[:13])
+          PY
