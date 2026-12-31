@@ -4653,9 +4653,9 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
  const assert=(ok,message)=>{if(!ok)throw Error(message)};
  const LIMIT=240000, IMPORT_LIMIT=600000;
  const index=n=>Number.isSafeInteger(n)&&n>=0;
- function source(input){
+ function source(input,type=''){
    const bytes=ArrayBuffer.isView(input)?input.buffer.slice(input.byteOffset,input.byteOffset+input.byteLength):input;
-   assert(bytes instanceof ArrayBuffer&&bytes.byteLength>0&&bytes.byteLength<32*1024**2,'Use a nonempty mesh under 32 MiB.');
+   assert(bytes instanceof ArrayBuffer&&bytes.byteLength>0&&bytes.byteLength<(type==='glb'?128:32)*1024**2,'Use a nonempty mesh under '+(type==='glb'?128:32)+' MiB.');
    return bytes;
  }
  function reader(unit,axis){
@@ -4667,10 +4667,10 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
      segments.push({name:label,start:tri.length});
    }
    assert(T?.Matrix4,'Load the geometry engine before importing meshes.');
-   assert(Number.isFinite(unit)&&unit>0&&['X','Y','Z'].includes(axis),'Use a positive scale and forward axis X, Y or Z.');
+   assert((Number.isNaN(unit)||Number.isFinite(unit)&&unit>0)&&['X','Y','Z','auto'].includes(axis),'Use auto units/axis or a positive scale and forward axis X, Y or Z.');
    function add(a,b,c){
      assert(tri.length<9*IMPORT_LIMIT,'Import limit: 600,000 triangles. Reduce the source mesh or export its hull separately.');
-     for(const [x,y,z] of [a,b,c])tri.push(...(axis==='X'?[x,y,z]:axis==='Y'?[y,-x,z]:[z,x,y]));
+     for(const p of [a,b,c])tri.push(...p);
    }
    function face(points,flip=false){
      assert(points.length>=3&&points.length<=32768,'Expected 3 to 32,768 vertices per face.');
@@ -4709,15 +4709,22 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
    }
    function finish(){
      assert(tri.length>=9,'No triangle mesh found.');
+     const rawLo=[Infinity,Infinity,Infinity],rawHi=[-Infinity,-Infinity,-Infinity];
+     for(let i=0;i<tri.length;i++){const j=i%3,x=tri[i];rawLo[j]=Math.min(rawLo[j],x);rawHi[j]=Math.max(rawHi[j],x)}
+     const rawDims=rawHi.map((x,j)=>x-rawLo[j]),autoAxis=axis==='auto',autoUnits=Number.isNaN(unit);
+     if(autoAxis)axis=['X','Y','Z'][rawDims.indexOf(Math.max(...rawDims))];
+     const order=axis==='X'?[0,1,2]:axis==='Y'?[1,0,2]:[2,0,1];
+     const sizes=order.map(j=>rawDims[j]);
+     const fits=u=>{const l=sizes[0]*u,d=Math.max(sizes[1],sizes[2])*u;return l>=.5&&l<=10.2&&d>=.08&&d<=4};
+     if(autoUnits)unit=[1,.001,.01,.0254].find(fits)??1;
      const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
-     for(let i=0;i<tri.length;i++){
-       const j=i%3,x=tri[i]*unit;
-       lo[j]=Math.min(lo[j],x);hi[j]=Math.max(hi[j],x);
+     for(let i=0;i<tri.length;i+=3){
+       const x=tri[i],y=tri[i+1],z=tri[i+2],p=axis==='X'?[x,y,z]:axis==='Y'?[y,-x,z]:[z,x,y];
+       for(let j=0;j<3;j++){tri[i+j]=p[j];const v=p[j]*unit;lo[j]=Math.min(lo[j],v);hi[j]=Math.max(hi[j],v)}
      }
      const [length,width,height]=hi.map((x,j)=>x-lo[j]),diameter=Math.max(width,height);
-     const assembly=segments.length>1&&length>=.5&&length<=10.2&&diameter>=.08&&diameter<=4;
-     assert(assembly||length>=.5&&length<=6&&diameter>=.08&&diameter<=1&&length>=diameter*2,
-       'Check units and forward axis. Use 0.5-6 m length and 0.08-1 m beam or height, with length at least twice the maximum transverse dimension.');
+     assert(fits(unit)&&[length,width,height].every(v=>v>0),
+       'Measured '+[length,width,height].map(v=>v.toPrecision(4)).join(' × ')+' m with +'+axis+' forward. Choose Auto units / axis or enter the correct units. Inspection supports 0.5–10.2 m length and 0.08–4 m beam; CFD limits are checked separately.');
      const mid=hi.map((x,i)=>(x+lo[i])/2),vertices=new Float32Array(tri.length);
      for(let i=0;i<tri.length;i+=3){
        vertices[i]=-(tri[i+1]*unit-mid[1])/diameter;
@@ -4726,7 +4733,7 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
      }
      if(!segments.length)segments.push({start:0,name:''});
      segments.forEach((p,i)=>p.end=segments[i+1]?.start??tri.length);
-     const result={vertices,length,width,height,diameter,count:tri.length/9,segments};
+     const result={vertices,length,width,height,diameter,count:tri.length/9,segments,unitApplied:unit,axisApplied:axis,autoUnits,autoAxis};
      const metrics=check(result);
      return {...result,area:metrics.areaM2,volume:metrics.volumeM3};
    }
@@ -4759,7 +4766,7 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
        return positions?view.getFloat32(p,true):n===4?u(p):n===2?view.getUint16(p,true):view.getUint8(p);
      }};
    }
-   const visited=new Set(),point=new T.Vector3();
+   const visited=new Set(),point=new T.Vector3(),jobs=[];let skipped=0,totalTriangles=0;
    function walk(id,parent,depth){
      assert(!visited.has(id)&&visited.size<2000&&depth<128,'Invalid GLB hierarchy.');
      visited.add(id);
@@ -4777,22 +4784,19 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
      m.premultiply(parent);
      const det=m.determinant();
      assert(Number.isFinite(det)&&det!==0,'Singular GLB transform.');
-     if(node.mesh!=null)begin([node.name,at(json.meshes,node.mesh).name].filter(n=>typeof n==='string').join(' '));
      if(node.mesh!=null)for(const p of at(json.meshes,node.mesh).primitives){
        const mode=p.mode??4;
-       assert([4,5,6].includes(mode)&&!p.targets?.length&&!p.extensions?.KHR_draco_mesh_compression,
-         'Bake GLB geometry to uncompressed static triangles.');
+       if([0,1,2,3].includes(mode)){skipped++;continue}
+       assert([4,5,6].includes(mode),'Unsupported GLB primitive mode: '+mode);
+       assert(!p.targets?.length,'Morph targets require a baked static pose.');
+       assert(!p.extensions?.KHR_draco_mesh_compression,'Draco-compressed GLB: export without Draco compression.');
        const pos=accessor(p.attributes?.POSITION,true),idx=p.indices!=null?accessor(p.indices,false):null;
        const n=idx?.count??pos.count;
        assert(n>=3&&(mode!==4||n%3===0),'Incomplete GLB triangle.');
-       const get=i=>{
-         const k=idx?idx.get(i):i;
-         return point.set(pos.get(k),pos.get(k,1),pos.get(k,2)).applyMatrix4(m).toArray();
-       };
-       for(let i=2;i<n;i+=mode===4?3:1){
-         const swap=mode===5&&i%2;
-         emit([get(mode===6?0:i-2),get(i-1),get(i)],(det<0)!==!!swap);
-       }
+       const count=mode===4?n/3:n-2;
+       totalTriangles+=count;
+       assert(totalTriangles<=4000000&&pos.count<=4000000,'GLB exceeds the 4 million input triangle / vertex safety budget.');
+       jobs.push({pos,idx,n,mode,count,m,det,name:[node.name,at(json.meshes,node.mesh).name].filter(Boolean).join(' ')});
      }
      for(const child of node.children||[])walk(child,m,depth+1);
    }
@@ -4802,11 +4806,63 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
      const children=new Set(json.nodes.flatMap(n=>n.children||[]));
      json.nodes.forEach((n,i)=>{if(!children.has(i))walk(i,new T.Matrix4(),0)});
    }
+   const reduced=totalTriangles>IMPORT_LIMIT;
+   const verticesBudget=300000; // bounded preview; CFD certification remains separate
+   for(const {pos,idx,n,mode,count,m,det,name} of jobs){
+     begin(name);
+     const vertex=i=>idx?idx.get(i):i;
+     const get=i=>{const k=vertex(i);return point.set(pos.get(k),pos.get(k,1),pos.get(k,2)).applyMatrix4(m).toArray()};
+     if(!reduced){
+       for(let i=2;i<n;i+=mode===4?3:1){
+         const swap=mode===5&&i%2;
+         emit([get(mode===6?0:i-2),get(i-1),get(i)],(det<0)!==!!swap);
+       }
+       continue;
+     }
+     // Weld neighbouring vertices into a bounded spatial grid per primitive.
+     // Use representative original coordinates, remove degenerate/duplicate faces.
+     // Never present this reduced visual geometry as original CFD-validated CAD.
+     const quota=Math.max(4,Math.floor(verticesBudget*count/totalTriangles));
+     const coords=new Float32Array(pos.count*3),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+     for(let k=0;k<pos.count;k++){
+       point.set(pos.get(k),pos.get(k,1),pos.get(k,2)).applyMatrix4(m);
+       const p=point.toArray();assert(p.every(Number.isFinite),'Non-finite GLB position.');
+       for(let j=0;j<3;j++){coords[k*3+j]=p[j];lo[j]=Math.min(lo[j],p[j]);hi[j]=Math.max(hi[j],p[j])}
+     }
+     const size=Math.max(...hi.map((v,j)=>v-lo[j]));
+     if(!(size>0))continue;
+     let output=null,points=null;
+     for(let attempt=0,cells=Math.max(2,Math.ceil(Math.sqrt(quota)));attempt<20;attempt++,cells=Math.max(1,Math.floor(cells*.68))){
+       const map=new Map(),remap=new Int32Array(pos.count);points=[];output=[];
+       for(let k=0;k<pos.count;k++){
+         const j=k*3,x=Math.floor((coords[j]-lo[0])/size*cells),y=Math.floor((coords[j+1]-lo[1])/size*cells),z=Math.floor((coords[j+2]-lo[2])/size*cells);
+         const key=(x*(cells+2)+y)*(cells+2)+z;let id=map.get(key);
+         if(id===undefined){id=points.length;map.set(key,id);points.push([coords[j],coords[j+1],coords[j+2]])}
+         remap[k]=id;
+       }
+       const seen=new Set();
+       for(let i=2;i<n;i+=mode===4?3:1){
+         const ids=[vertex(mode===6?0:i-2),vertex(i-1),vertex(i)];
+         assert(ids.every(k=>index(k)&&k<pos.count),'GLB index out of bounds.');
+         const a=remap[ids[0]],b=remap[ids[1]],c=remap[ids[2]];
+         if(a===b||b===c||a===c)continue;
+         const key=[a,b,c].sort((x,y)=>x-y).join(',');if(seen.has(key))continue;
+         seen.add(key);output.push([a,b,c,(det<0)!==!!(mode===5&&i%2)]);
+         if(output.length>quota)break;
+       }
+       if(output.length<=quota)break;
+       if(cells===1){output=null;break}
+     }
+     assert(output&&output.length<=quota,'Could not reduce a dense GLB primitive within the preview budget.');
+     for(const [a,b,c,flip] of output)emit([points[a],points[b],points[c]],flip);
+   }
+   return {sourceTriangles:totalTriangles,skippedPrimitives:skipped,decimated:reduced};
+
  }
  function parse(input,type,unit=1,axis='X'){
-   const buffer=source(input),r=reader(unit,axis),text=()=>new TextDecoder().decode(buffer);
-   const num=x=>x.trim().split(/\s+/).map(Number),view=new DataView(buffer);
    type=String(type).toLowerCase().replace(/^\./,'');
+   const buffer=source(input,type),r=reader(unit,axis),text=()=>new TextDecoder().decode(buffer);
+   const num=x=>x.trim().split(/\s+/).map(Number),view=new DataView(buffer);let meta={};
    if(type==='obj'){
      const v=[];
      for(const line of text().split(/\r?\n/)){
@@ -4830,9 +4886,9 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
      let loops=0;
      for(const m of str.matchAll(/POLY_LOOP\s*\([^,]*,\s*\(([^)]+)\)/gi)){r.face([...m[1].matchAll(/#(\d+)/g)].map(q=>v.get(q[1])));loops++}
      assert(loops,'This STEP contains curved surfaces or an unsupported topology. Use the kit converter to tessellate it to STL.');
-   }else if(type==='glb')glb(buffer,r.face,r.begin);
+   }else if(type==='glb')meta=glb(buffer,r.face,r.begin);
    else throw Error(type==='fbx'?'Use asynchronous Hull.load for FBX.':'Supported formats are OBJ, STL, GLB, static FBX and faceted STEP.');
-   return r.finish();
+   return {...r.finish(),...meta};
  }
  async function load(input,type,unit=1,axis='X'){
    if(!/^\.?fbx$/i.test(type))return parse(input,type,unit,axis);
@@ -5203,10 +5259,11 @@ function classify(p,h){
 }
 function recognize(model){
  let parts;
- if(model.count<=240000){try{parts=shells(model)}catch(e){if(!String(e.message).includes('96 disconnected shells'))throw e}}
- if(!parts){const raw=Hull.metric(model);parts=[{...extent(raw),raw,name:'Combined source mesh (unresolved assembly)',id:0}]}
+ if(model.count<=240000&&!model.decimated){try{parts=shells(model)}catch(e){if(!String(e.message).includes('96 disconnected shells'))throw e}}
+ if(!parts){const raw=Hull.metric(model);if(model.count<=240000&&!model.decimated&&model.segments?.length>1&&model.segments.length<=96){parts=model.segments.filter(s=>s.end>s.start).map((s,id)=>{const v=raw.slice(s.start,s.end);return {...extent(v),raw:v,name:s.name||'Source mesh '+(id+1),id}})}else parts=[{...extent(raw),raw,name:'Combined source mesh (unresolved assembly)',id:0}]}
  const ranked=parts.slice().sort((a,b)=>b.size[0]*b.size[1]*b.size[2]-a.size[0]*a.size[1]*a.size[2]);
- const h=ranked.find(p=>/\b(hull|fuselage|body|pressure vessel)\b/.test(tokens(p))&&p.size[0]>=.5)||ranked[0];
+ const suitable=p=>{const [l,w,t]=p.size,d=Math.max(w,t);return l>=.5&&l<=6&&d>=.08&&d<=1&&l>=2*d};
+ const h=ranked.find(p=>suitable(p)&&/\b(hull|fuselage|body|pressure vessel)\b/.test(tokens(p)))||ranked.find(suitable)||ranked[0];
  for(const p of parts){
    let [role,confidence,reason]=classify(p,h);
    if(p===h&&role!=='hull'){
@@ -5230,10 +5287,10 @@ function assign(state,p,role){
 }
 const relative=(v,h)=>v.map((x,j)=>x-h.mid[j]);
 function geometry(state,part=state.hull){
- if(state.parts.length===1)return state.model;
- const h=state.hull,[length,width,height]=h.size,diameter=Math.max(width,height);
+ const h=state.hull,[length,width,height]=state.parts.length===1?[state.model.length,state.model.width,state.model.height]:h.size,diameter=Math.max(width,height);
  check(length>=.5&&length<=6&&diameter>=.08&&diameter<=1&&length>=diameter*2,
-   'Primary hull must be 0.5–6 m long, 0.08–1 m across and at least twice as long as wide. Check its role, units and axis.');
+   'Primary hull is '+length.toFixed(3)+' m long × '+diameter.toFixed(3)+' m across. Select a primary hull within the CFD envelope (0.5–6 m, 0.08–1 m, length/beam ≥ 2).');
+ if(state.parts.length===1)return state.model;
  const v=part.raw,vertices=new Float32Array(v.length);
  for(let i=0;i<v.length;i+=3){
    vertices[i]=-(v[i+1]-h.mid[1])/diameter;
@@ -7077,7 +7134,7 @@ function bind(api){
   group('Thrusters and surfaces',((c.engineBank||c.surfaces)?'<p>Autonomy controls the active main drives or fin limits. Motor lag below applies to auxiliary drives when a main bank is set.</p>':'')+'<p>Lever arms are fractions of length, except roll which uses diameter.</p>'+fields(motors))+
   group('Fault injection',select('fault','Thruster affected',['none','main','bow','stern','fore','aft','roll','all'].map(n=>[n,n]),c.fault)+fields(failure)+label('passive','Unpowered drift test'))+
   group('Propeller and drag calibration',sw('useT200','Apply T200 main thruster at regulated 16 V',false)+'<p>Uses separate forward and reverse static curves. Replaces main thrust and RPM and retains auxiliary force limits. The battery is separate.</p><p>Static curve header <code>fraction,thrust_N,power_W</code>. Begin at 0,0,0 and end at fraction 1 and rated thrust. Drag header <code>speed_mps,cd</code>. Start at zero speed.</p>'+file('calThrust','Static curve · '+c.thrustCurve.length+' rows')+file('calDrag','Drag curve · '+c.cdCurve.length+' rows')+sw('eraseCurves','Clear existing curves',false))+
-  group('Import hull geometry','<p>Load a single hull mesh. OBJ, STL, static FBX, GLB and faceted STEP are supported. Curved STEP requires tessellation. Imported length and maximum transverse extent replace the preset. Mass, offsets and drag stay explicit.</p>'+file('hull','Mesh · '+(Hull.active?Hull.active.count+' triangles':'standard hull'),'.fbx,.glb,.obj,.stl,.stp,.step')+select('axis','Forward axis',[['X','+X'],['Y','+Y'],['Z','+Z']],'X')+select('unit','Mesh units',[['1','Metres'],['0.001','Millimetres'],['0.01','Centimetres']],'1')+sw('clearHull','Restore standard shape',false)+'<button type="button" id="inspect">Inspect dimensions</button><p id="meshInfo"></p>'),async()=>{
+  group('Import hull geometry','<p>Load a single hull mesh. OBJ, STL, static FBX, GLB and faceted STEP are supported. Curved STEP requires tessellation. Imported length and maximum transverse extent replace the preset. Mass, offsets and drag stay explicit.</p>'+file('hull','Mesh · '+(Hull.active?Hull.active.count+' triangles':'standard hull'),'.fbx,.glb,.obj,.stl,.stp,.step')+select('axis','Forward axis',[['auto','Auto (longest axis)'],['X','+X'],['Y','+Y'],['Z','+Z']],'auto')+select('unit','Mesh units',[['auto','Auto (review scale)'],['1','Metres'],['0.001','Millimetres'],['0.01','Centimetres']],'auto')+sw('clearHull','Restore standard shape',false)+'<button type="button" id="inspect">Inspect dimensions</button><p id="meshInfo"></p>'),async()=>{
    const empty=$('eraseCurves').checked;
    if(c.engineBank&&(empty||$('calThrust').files[0]||$('useT200').checked))throw Error('Choose the vehicle drive in Autonomy before changing the base propulsion curves.');
    const patch={...read([...cg,...added,...motors,...damping,...failure]),fault:$('fault').value,passive:$('passive').checked,
@@ -7113,11 +7170,11 @@ function bind(api){
   calc();
   async function mesh(){
    const f=$('hull').files[0];if(!f)return $('clearHull').checked?null:Hull.active;
-   if(f.size>32*1024**2)throw Error('Use a mesh under 32 MiB.');
+   const cap=/\.glb$/i.test(f.name)?128:32;if(f.size>=cap*1024**2)throw Error('Use a mesh under '+cap+' MiB.');
    const original=await Hull.load(await f.arrayBuffer(),f.name.split('.').pop().toLowerCase(),+$('unit').value,$('axis').value);
    const prep=Hull.prepare(original);
    if(!prep.mesh)throw Error('No usable computational hull: '+prep.status.reason);
-   return {...prep.mesh,visualVertices:original.vertices,area:prep.status.areaM2,volume:prep.status.volumeM3,preprocessing:prep.method,sourceCount:original.count}
+   return {...prep.mesh,visualVertices:original.vertices,area:prep.status.areaM2,volume:prep.status.volumeM3,preprocessing:original.decimated&&prep.method==='original'?'reduced mesh':prep.method,sourceCount:original.sourceTriangles??original.count}
   }
   btn('inspect',async()=>{try{const h=await mesh();$('meshInfo').textContent=h?(h.sourceCount??h.count)+' visual / '+h.count+' computational triangles · '+(h.preprocessing??'original')+' · '+[h.length,h.width,h.height].map(x=>fmt(x,3)).join(' × ')+' m · '+fmt(h.area,3)+' m² surface · '+(h.volume===null?'open or inconsistent mesh':fmt(h.volume*1000,1)+' L mesh volume'):'Choose a file first.'}catch(e){$('meshInfo').textContent=e.message}})
  });
@@ -7663,14 +7720,14 @@ return `<div class="cf-head"><div><small>Hydrodynamics</small><h1>Hull &amp; Ope
   <div class="cf-parts-prompt" id="cf-assembly-panel" hidden><span>Separate fins and rotor</span><button id="cf-assembly">Load assembly GLB</button><button id="cf-study-parts" hidden>Inspect two-point study</button></div>
   <div id="cf-drop"><canvas id="cf-model" aria-label="Projection of the uploaded mesh. Drag to rotate."></canvas>
   <div id="cf-empty"><svg width="72" height="60" viewBox="0 0 72 60" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M36 4 64 18v26L36 57 8 44V18zM8 18l28 13 28-13M36 31v26M22 11l28 13v26M22 50V24l28-13M8 31l28 13 28-13"/></svg><strong>Drop your hull here</strong><span>FBX · GLB · STL · OBJ · faceted STEP</span></div>
-  <div class="cf-over"><span id="cf-filename">Static mesh · under 32 MiB</span><button id="cf-home" title="Reset model view" hidden>Recenter</button></div></div>
+  <div class="cf-over"><span id="cf-filename">GLB ≤ 128 MiB · other meshes ≤ 32 MiB</span><button id="cf-home" title="Reset model view" hidden>Recenter</button></div></div>
   <div class="cf-fields"><button id="cf-browse">Choose model</button><input id="cf-file" type="file" accept=".fbx,.glb,.obj,.stl,.stp,.step" hidden>
-   <label>Source units<select id="cf-unit"><option value="1">Metres</option><option value="0.01">Centimetres</option><option value="0.001">Millimetres</option><option value="0.0254">Inches</option></select></label>
-   <label>Forward axis<select id="cf-axis"><option value="X">+X</option><option value="Y">+Y</option><option value="Z">+Z</option></select></label></div>
+   <label>Source units<select id="cf-unit"><option value="auto">Auto (review scale)</option><option value="1">Metres</option><option value="0.01">Centimetres</option><option value="0.001">Millimetres</option><option value="0.0254">Inches</option></select></label>
+   <label>Forward axis<select id="cf-axis"><option value="auto">Auto (longest axis)</option><option value="X">+X</option><option value="Y">+Y</option><option value="Z">+Z</option></select></label></div>
   <div id="cf-spec"></div><div id="cf-state" role="status"></div><div id="cf-repair" hidden><label><input type="checkbox" id="cf-proxy-view"> View computational hull</label><p class="cf-copy">The computational surface differs from the original. Review its geometry before using it. A convex proxy may fill concavities, omit detail or include appendages.</p><label><input type="checkbox" id="cf-accept-repair"> I accept this approximation for exploratory hull CFD only</label></div>
   <div class="cf-actions"><button id="cf-use" disabled>Apply geometry only</button><button id="cf-remove" class="plain" hidden>Detach active CFD</button></div>
   ${reviewMarkup()}
-  <p class="cf-copy">Import a hull 0.5–6 m long and 0.08–1 m across. Flusim checks the original and offers a clearly labelled computational repair or convex proxy when needed. Keep each movable part in a separate closed mesh. Click a shell to review its role. Set mass, buoyancy and actuator limits separately.</p>
+  <p class="cf-copy">Auto units and axis are proposals; verify measured dimensions against the real vehicle. The CFD primary hull must be 0.5–6 m long and 0.08–1 m across with length/beam ≥ 2. Flusim checks the original and offers a clearly labelled computational repair or convex proxy when needed. Keep each movable part in a separate closed mesh. Click a shell to review its role. Set mass, buoyancy and actuator limits separately.</p>
   <details class="cf-guide"><summary>How the CFD results affect your mission</summary>
    <p><strong>Start with a baseline.</strong> Apply geometry only, run your route and save the report. Pick test speeds that bracket the forward speed through the water, including the effect of currents.</p>
    <p><strong>Model a tow test.</strong> OpenFOAM holds the hull still in uniform flow at each speed. It integrates pressure and viscous forces to get drag, then calculates the drag coefficient using the reference area A and water density ρ.</p>
@@ -7932,7 +7989,7 @@ function examplePair(){
 }
 async function componentStudy(){
  if(!FlusimFiles?.components||!FlusimFiles?.componentStudy)return;
- $('unit').value='1';$('axis').value='X';
+ $('unit').value='auto';$('axis').value='auto';
  await select(new File([bytes(FlusimFiles.components)],'Components.glb'));
  const raw=JSON.parse(new TextDecoder().decode(bytes(FlusimFiles.componentStudy)));
  examplePair();
@@ -8006,7 +8063,7 @@ function bindParts(){
  $('pair').onclick=examplePair;
  $('layout').onchange=readiness;
  $('assembly').onclick=()=>task(async()=>{
-   $('unit').value='1';$('axis').value='X';
+   $('unit').value='auto';$('axis').value='auto';
    await select(new File([bytes(FlusimFiles.components)],'Components.glb'));
  });
  $('list').onclick=e=>{
@@ -8127,7 +8184,7 @@ async function select(file){
  assembly=null;preview=null;pickPoint=null;isolated=false;$('repair').hidden=true;$('accept-repair').checked=false;$('proxy-view').checked=false;invalidate();$('parts').hidden=true;
  sourceFile=file;model=null;clearCurve();$('model').hidden=true;$('empty').hidden=false;$('home').hidden=true;
  $('filename').textContent=file.name;$('spec').textContent='';showNote('state','Checking geometry…');
- if(file.size>=32*1024**2)throw Error('Use a file under 32 MiB.');
+ const glb=/\.glb$/i.test(file.name),cap=glb?128:32;if(file.size>=cap*1024**2)throw Error('Use a file under '+cap+' MiB.');
  const raw=await file.arrayBuffer();
  const loaded=await Hull.load(raw,file.name.split('.').pop().toLowerCase(),+$('unit').value,$('axis').value);
  assembly=P.recognize(loaded);
@@ -8138,20 +8195,21 @@ async function select(file){
 }
 async function primaryHull(){
  model=null;info=null;preview=assembly.model;
- const source=P.geometry(assembly);preview=P.render(assembly,true);
+ let source;try{source=P.geometry(assembly);preview=P.render(assembly,true)}catch(e){draw();throw e}
  const prep=assembly.prepared||(assembly.prepared=Hull.prepare(source));
+ if(assembly.model.decimated&&prep.method==='original')prep.method='reduced mesh';
  model=prep.mesh;
  $('repair').hidden=prep.method==='original'||!model;
  draw();
  const status=prep.status;
- $('spec').innerHTML=[['Length',n(source.length)+' m'],['Diameter',n(source.diameter)+' m'],['Visual triangles',preview.count.toLocaleString()],['Computational triangles',model?model.count.toLocaleString():'—'],['Surface',n(status.areaM2)+' m²'],['Volume',n(status.volumeM3,4)+' m³']].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('');
+ $('spec').innerHTML=[['Primary hull',esc(assembly.hull.name)],['Length',n(source.length)+' m'],['Diameter',n(source.diameter)+' m'],['Source triangles',(assembly.model.sourceTriangles??assembly.model.count).toLocaleString()],['Visual triangles',preview.count.toLocaleString()],['Imported scale',(assembly.model.unitApplied??1)+' m/unit · +'+(assembly.model.axisApplied??'X')+(assembly.model.autoUnits||assembly.model.autoAxis?' · verify':'')],['Skipped line/point groups',String(assembly.model.skippedPrimitives??0)],['Computational triangles',model?model.count.toLocaleString():'—'],['Surface',n(status.areaM2)+' m²'],['Volume',n(status.volumeM3,4)+' m³']].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('');
  if(!model)throw Error('Display only. '+status.reason+' No safe computational hull could be constructed.');
  model.area=status.areaM2;model.volume=status.volumeM3;
  model.visualVertices=P.render(assembly).vertices;
  model.preprocessing=prep.method;
  delete model.fingerprint;
  if(prep.method!=='original'&&!$('accept-repair').checked){
-  showNote('state','Original: '+prep.source.reason+' · Generated '+prep.method+' · closed computational surface. Apply geometry for engineering estimates, or review and accept for exploratory hull CFD. Component sweeps require original certified shells.',true);
+  showNote('state',(assembly.model.decimated?'Dense source reduced for preview. ':prep.source.reason?'Original: '+prep.source.reason+' · ':'')+'Generated '+prep.method+' · closed computational surface. Apply geometry for engineering estimates, or review and accept for exploratory hull CFD. Component sweeps require original certified shells.',true);
   return;
  }
  info=await F.geometry(model,api.config());model.fingerprint=info.shape.stlSha256;
@@ -8269,7 +8327,7 @@ function bind(){
  $('waterReset').onclick=()=>applyWater(true);
  $('home').onclick=()=>{angle=-.41;elev=.34;draw()};
  $('demo').onclick=()=>task(async()=>{
-  $('unit').value='1';$('axis').value='X';
+  $('unit').value='auto';$('axis').value='auto';
   await select(new File([bytes(FlusimFiles.demo)],'Survey-demo.glb'));
  });
  $('browse').onclick=()=>$('file').click();
@@ -8318,7 +8376,7 @@ function study(screened=false){
   const raw=JSON.parse(new TextDecoder().decode(bytes(screened===true?FlusimFiles.screened:FlusimFiles.study)));
   const c=api.config();
   if(Math.abs(c.rho-raw.physics.rho)>1e-6||Math.abs(c.mu/c.rho-raw.physics.nu)>1e-12)throw Error('The study requires the default fluid. Reset the simulator settings first.');
-  $('unit').value='1';$('axis').value='X';
+  $('unit').value='auto';$('axis').value='auto';
   await select(new File([bytes(FlusimFiles.demo)],'Survey-demo.glb'));
   $('speeds').value=raw.runs.map(r=>r.speed).join(', ');
   $('refine').checked=false;$('strict').checked=false;
