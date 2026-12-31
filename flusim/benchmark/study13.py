@@ -17,7 +17,28 @@ def prepare(case, grid, pose, divisor, mode='full'):
     require(a.archive_hash==ARCHIVE, 'Assembly has changed')
     inputs=sweep.read_sweep(a.archive)
     conditions=tr.targets(inputs[1],1 if pose=='straight' else 2,True)
-    m=tr.prepare(case,inputs,conditions['trim' if pose=='trim' else 'selected'],grid,a)
+    variant=os.getenv("LAYER","stock")
+    if mode=="mesh" and divisor!=1:
+        variant={2:"buffer",4:"compact",8:"compact-flat"}[divisor]
+        divisor=1
+    opts={'stock':(14,1.2), 'buffer':(14,1.2),'compact':(9,1.23),'compact-flat':(8,1.28)}
+    count,growth=opts[variant]
+    original=wall13.apply
+    def adjust(*args,**kwargs):
+        kwargs.update(layers=count,growth=growth)
+        return original(*args,**kwargs)
+    wall13.apply=adjust
+    try:
+        m=tr.prepare(case,inputs,conditions['trim' if pose=='trim' else 'selected'],grid,a)
+    finally:
+        wall13.apply=original
+    if variant!='stock':
+        f=case/'system/snappyHexMeshDict'
+        s=f.read_text().replace("nBufferCellsNoExtrude 1;", "nBufferCellsNoExtrude "+("-1" if variant=="compact-flat" else "0")+";")
+        if variant.startswith('compact'):
+            s=s.replace("featureAngle 65;","featureAngle 95;").replace("minFaceWeight 0.05;", "minFaceWeight 0.01;").replace("minVolRatio 0.01;","minVolRatio 0.001;")
+        f.write_text(s)
+    m['mesh']['layerVariant']=variant
     cfg=m['timing']
     m.update(stage=mode,pose=pose,divisor=divisor)
     cfg['maxCo']/=divisor
