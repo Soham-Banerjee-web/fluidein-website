@@ -4629,7 +4629,7 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
      check(coords.length%3===0&&coords.length>0&&idx.length>=3,'bad mesh arrays.');
      for(const ref of links.get(key)||['0']){
        const tr=transform(ref);
-       check((work+=idx.length)<=720000,'decimate to 240,000 triangles.');
+       check((work+=idx.length)<=1800000,'Import limit: 600,000 triangles. Reduce the source mesh or export its hull separately.');
        const name=[models.get(ref)?.props[1],obj.props[1]].filter(v=>typeof v==='string').map(v=>v.split('\0')[0]).join(' ');
        emit(coords,idx,tr.world.clone().multiply(tr.geometry),name);
      }
@@ -4651,7 +4651,7 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
 (() => {
  'use strict';
  const assert=(ok,message)=>{if(!ok)throw Error(message)};
- const LIMIT=240000;
+ const LIMIT=240000, IMPORT_LIMIT=600000;
  const index=n=>Number.isSafeInteger(n)&&n>=0;
  function source(input){
    const bytes=ArrayBuffer.isView(input)?input.buffer.slice(input.byteOffset,input.byteOffset+input.byteLength):input;
@@ -4669,7 +4669,7 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
    assert(T?.Matrix4,'Load the geometry engine before importing meshes.');
    assert(Number.isFinite(unit)&&unit>0&&['X','Y','Z'].includes(axis),'Use a positive scale and forward axis X, Y or Z.');
    function add(a,b,c){
-     assert(tri.length<9*LIMIT,'Decimate the mesh to at most 240,000 triangles.');
+     assert(tri.length<9*IMPORT_LIMIT,'Import limit: 600,000 triangles. Reduce the source mesh or export its hull separately.');
      for(const [x,y,z] of [a,b,c])tri.push(...(axis==='X'?[x,y,z]:axis==='Y'?[y,-x,z]:[z,x,y]));
    }
    function face(points,flip=false){
@@ -4843,7 +4843,7 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
  // Inspect the same Float32 coordinates that STL exports. Exact matching
  // avoids hiding gaps by automatically welding near-coincident CFD vertices.
  function metric(g){
-   assert(g&&index(g.count)&&g.count>0&&g.count<=LIMIT&&g.vertices?.length===9*g.count&&
+   assert(g&&index(g.count)&&g.count>0&&g.count<=IMPORT_LIMIT&&g.vertices?.length===9*g.count&&
      [g.length,g.diameter].every(x=>Number.isFinite(x)&&x>0),'Expected a normalized hull mesh.');
    const out=new Float32Array(g.vertices.length),v=g.vertices;
    for(let i=0;i<out.length;i+=3){
@@ -4991,9 +4991,122 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
    }
    return result(intersections(faces));
  }
- function check(g){return inspect(metric(g))}
+ function check(g){if(g.count>LIMIT)return {closed:false,reason:'Above 240,000 triangles; a reduced computational hull is required.',areaM2:null,volumeM3:null};return inspect(metric(g))}
+ // Bounded repair of imported triangle soup. Exact input is always preferred.
+ function repair(g){
+   const xyz=metric(g),V=globalThis.THREE.Vector3,eps=Math.max(g.length,g.diameter)*1e-6;
+   const points=[],map=new Map(),faces=[],unique=new Set();
+   for(let i=0;i<xyz.length;i+=9){
+     const f=[];
+     for(let j=i;j<i+9;j+=3){
+       const key=[xyz[j],xyz[j+1],xyz[j+2]].map(x=>Math.round(x/eps)).join(',');
+       let id=map.get(key);
+       if(id===undefined){id=points.length;map.set(key,id);points.push([xyz[j],xyz[j+1],xyz[j+2]])}
+       f.push(id);
+     }
+     if(new Set(f).size<3)continue;
+     const key=f.slice().sort((a,b)=>a-b).join(',');
+     if(unique.has(key))continue;
+     const a=new V(...points[f[0]]),b=new V(...points[f[1]]),c=new V(...points[f[2]]);
+     if(b.sub(a).cross(c.sub(a)).length()<=1e-14)continue;
+     unique.add(key);faces.push(f);
+   }
+   if(faces.length<4)return null;
+   const edges=new Map(),adj=faces.map(()=>[]);
+   for(let i=0;i<faces.length;i++)for(let j=0;j<3;j++){
+     const a=faces[i][j],b=faces[i][(j+1)%3],key=Math.min(a,b)+','+Math.max(a,b);
+     const old=edges.get(key);
+     if(!old)edges.set(key,{i,a,b});
+     else{
+       if(old.done)return null;
+       old.done=true;const same=old.a===a;
+       adj[i].push([old.i,same]);adj[old.i].push([i,same]);
+     }
+   }
+   if([...edges.values()].some(e=>!e.done))return null;
+   const flip=new Int8Array(faces.length).fill(-1),stack=[0];flip[0]=0;
+   let seen=0;
+   while(stack.length){
+     const i=stack.pop();seen++;
+     for(const [j,same] of adj[i]){
+       const f=flip[i]^Number(same);
+       if(flip[j]<0){flip[j]=f;stack.push(j)}else if(flip[j]!==f)return null;
+     }
+   }
+   if(seen!==faces.length)return null;
+   for(let i=0;i<faces.length;i++)if(flip[i])[faces[i][1],faces[i][2]]=[faces[i][2],faces[i][1]];
+   return fromFaces(g,points,faces);
+ }
+ function fromFaces(g,points,faces){
+   const V=globalThis.THREE.Vector3,a=new V(),b=new V(),c=new V();let volume=0;
+   for(const f of faces){a.fromArray(points[f[0]]);b.fromArray(points[f[1]]);c.fromArray(points[f[2]]);volume+=a.dot(b.cross(c))/6}
+   if(!Number.isFinite(volume)||Math.abs(volume)<1e-12)return null;
+   const vertices=new Float32Array(faces.length*9);let i=0;
+   for(const f of faces)for(const k of (volume<0?[f[0],f[2],f[1]]:f)){
+     const [x,y,z]=points[k];vertices[i++]=-y/g.diameter;vertices[i++]=z/g.diameter;vertices[i++]=-x/g.length;
+   }
+   return {length:g.length,width:g.width,height:g.height,diameter:g.diameter,vertices,count:faces.length};
+ }
+ // Directional extreme-point sampling followed by a small incremental convex
+ // hull. This is a screening proxy, NOT an equivalent CFD reconstruction.
+ function convexProxy(g){
+   const xyz=metric(g),V=globalThis.THREE.Vector3,dirs=[];
+   for(let x=-1;x<=1;x++)for(let y=-2;y<=2;y++)for(let z=-2;z<=2;z++){
+     if(!x&&!y&&!z)continue;
+     if(!x&&y%2===0&&z%2===0)continue;
+     dirs.push([x,y,z]);
+   }
+   const best=dirs.map(()=>-Infinity),ids=dirs.map(()=>0);
+   for(let i=0;i<xyz.length;i+=3){
+     const x=xyz[i]/g.length,y=xyz[i+1]/g.diameter,z=xyz[i+2]/g.diameter;
+     for(let j=0;j<dirs.length;j++){
+       const d=dirs[j],s=x*d[0]+y*d[1]+z*d[2];
+       if(s>best[j]){best[j]=s;ids[j]=i}
+     }
+   }
+   const points=[...new Map(ids.map(i=>{const p=Array.from(xyz.subarray(i,i+3));return [p.join(','),p]})).values()];
+   if(points.length<4)return null;
+   const p=points.map(v=>new V(...v)),eps=Math.max(g.length,g.diameter)*1e-8;
+   const far=score=>{let ix=-1,max=-Infinity;for(let i=0;i<p.length;i++){const q=score(p[i]);if(q>max){max=q;ix=i}}return [ix,max]};
+   const a=0,[b,d2]=far(v=>v.distanceToSquared(p[a]));
+   if(d2<=eps*eps)return null;
+   const ab=p[b].clone().sub(p[a]),[c,line]=far(v=>v.clone().sub(p[a]).cross(ab).length()/ab.length());
+   if(line<=eps)return null;
+   const n=ab.clone().cross(p[c].clone().sub(p[a])).normalize(),[d,plane]=far(v=>Math.abs(v.clone().sub(p[a]).dot(n)));
+   if(plane<=eps)return null;
+   const inside=p[a].clone().add(p[b]).add(p[c]).add(p[d]).multiplyScalar(.25),initial=new Set([a,b,c,d]);
+   const dist=(f,v)=>v.clone().sub(p[f[0]]).dot(p[f[1]].clone().sub(p[f[0]]).cross(p[f[2]].clone().sub(p[f[0]])).normalize());
+   function outward(f){if(dist(f,inside)>0)[f[1],f[2]]=[f[2],f[1]];return f}
+   let faces=[[a,b,c],[a,d,b],[a,c,d],[b,d,c]].map(outward);
+   for(let i=0;i<p.length;i++){
+     if(initial.has(i))continue;
+     const visible=faces.filter(f=>dist(f,p[i])>eps);
+     if(!visible.length)continue;
+     const horizon=new Map();
+     for(const f of visible)for(let j=0;j<3;j++){
+       const a=f[j],b=f[(j+1)%3],key=Math.min(a,b)+','+Math.max(a,b);
+       if(horizon.has(key))horizon.delete(key);else horizon.set(key,[a,b]);
+     }
+     const remove=new Set(visible);faces=faces.filter(f=>!remove.has(f));
+     for(const [a,b] of horizon.values())faces.push(outward([a,b,i]));
+   }
+   return fromFaces(g,points,faces);
+ }
+ function prepare(g){
+   const original=check(g);
+   if(original.closed)return {mesh:g,status:original,method:'original',source:original};
+   let candidate=null,status;
+   if(g.count<=80000){
+     candidate=repair(g);
+     if(candidate){status=check(candidate);if(status.closed)return {mesh:candidate,status,method:'repaired',source:original}}
+   }
+   candidate=convexProxy(g);
+   if(candidate){status=check(candidate);if(status.closed)return {mesh:candidate,status,method:'convex proxy',source:original}}
+   return {mesh:null,status:original,method:'unresolved',source:original};
+ }
+
  function stl(g){
-   const v=metric(g),status=inspect(v);
+   const status=check(g),v=metric(g);
    assert(status.closed,'CFD export refused. '+status.reason);
    const V=globalThis.THREE.Vector3,a=new V(),b=new V(),c=new V();
    const out=new Uint8Array(84+50*g.count),view=new DataView(out.buffer);
@@ -5008,7 +5121,7 @@ globalThis.Sim={defaults,source,flow,models,presets,start,step,run,leg,sample,su
    }
    return out;
  }
- globalThis.Hull={parse,load,check,stl,metric,active:null};
+ globalThis.Hull={parse,load,check,stl,metric,prepare,active:null};
 })();
 
 </script>
@@ -5089,7 +5202,9 @@ function classify(p,h){
  return ['unassigned','Low','No reliable match. Choose a role or exclude it.'];
 }
 function recognize(model){
- const parts=shells(model);
+ let parts;
+ if(model.count<=240000){try{parts=shells(model)}catch(e){if(!String(e.message).includes('96 disconnected shells'))throw e}}
+ if(!parts){const raw=Hull.metric(model);parts=[{...extent(raw),raw,name:'Combined source mesh (unresolved assembly)',id:0}]}
  const ranked=parts.slice().sort((a,b)=>b.size[0]*b.size[1]*b.size[2]-a.size[0]*a.size[1]*a.size[2]);
  const h=ranked.find(p=>/\b(hull|fuselage|body|pressure vessel)\b/.test(tokens(p))&&p.size[0]>=.5)||ranked[0];
  for(const p of parts){
@@ -6982,7 +7097,7 @@ function bind(api){
    if(h&&$('hull').files[0])Object.assign(patch,{length:h.length,diameter:h.diameter});
    Dynamics.validate({...c,...patch,cfd:null});
    if(c.cfd&&(h!==Hull.active||$('calDrag').files[0]||empty))delete c.cfd;
-   Hull.active=h;Object.assign(c,patch,{name:'Custom AUV'});api.setCustom()
+   Hull.active=h;Object.assign(c,patch,{name:h?.preprocessing&&h.preprocessing!=='original'?'Custom AUV · '+h.preprocessing:'Custom AUV'});api.setCustom()
   });
   function calc(){
    const value=k=>+$('m_'+k).value;
@@ -6999,9 +7114,12 @@ function bind(api){
   async function mesh(){
    const f=$('hull').files[0];if(!f)return $('clearHull').checked?null:Hull.active;
    if(f.size>32*1024**2)throw Error('Use a mesh under 32 MiB.');
-   return Hull.load(await f.arrayBuffer(),f.name.split('.').pop().toLowerCase(),+$('unit').value,$('axis').value)
+   const original=await Hull.load(await f.arrayBuffer(),f.name.split('.').pop().toLowerCase(),+$('unit').value,$('axis').value);
+   const prep=Hull.prepare(original);
+   if(!prep.mesh)throw Error('No usable computational hull: '+prep.status.reason);
+   return {...prep.mesh,visualVertices:original.vertices,area:prep.status.areaM2,volume:prep.status.volumeM3,preprocessing:prep.method,sourceCount:original.count}
   }
-  btn('inspect',async()=>{try{const h=await mesh();$('meshInfo').textContent=h?h.count+' triangles · '+[h.length,h.width,h.height].map(x=>fmt(x,3)).join(' × ')+' m · '+fmt(h.area,3)+' m² surface · '+(h.volume===null?'open or inconsistent mesh':fmt(h.volume*1000,1)+' L mesh volume'):'Choose a file first.'}catch(e){$('meshInfo').textContent=e.message}})
+  btn('inspect',async()=>{try{const h=await mesh();$('meshInfo').textContent=h?(h.sourceCount??h.count)+' visual / '+h.count+' computational triangles · '+(h.preprocessing??'original')+' · '+[h.length,h.width,h.height].map(x=>fmt(x,3)).join(' × ')+' m · '+fmt(h.area,3)+' m² surface · '+(h.volume===null?'open or inconsistent mesh':fmt(h.volume*1000,1)+' L mesh volume'):'Choose a file first.'}catch(e){$('meshInfo').textContent=e.message}})
  });
  btn('instruments',()=>{
   const c=config(),noise=[['dvlYawDeg','DVL rotation CCW (degrees)',-30,30],['seed','Random seed',0,1000000],['imuBias','Gyro bias (°/s)',-.5,.5],['accelBias','Accel bias (m/s²)',-.25,.25],['dvlNoise','DVL noise (m/s)',0,.5],['depthNoise','Depth noise (m)',0,1],['delay','DVL / depth lag (s)',0,10],['dropout','Drop probability',0,1],['falseRate','Clutter probability',0,1],['dvlLimit','Bottom lock range (m)',0,200],['swath','Swath width (m)',2,100]];
@@ -7549,10 +7667,10 @@ return `<div class="cf-head"><div><small>Hydrodynamics</small><h1>Hull &amp; Ope
   <div class="cf-fields"><button id="cf-browse">Choose model</button><input id="cf-file" type="file" accept=".fbx,.glb,.obj,.stl,.stp,.step" hidden>
    <label>Source units<select id="cf-unit"><option value="1">Metres</option><option value="0.01">Centimetres</option><option value="0.001">Millimetres</option><option value="0.0254">Inches</option></select></label>
    <label>Forward axis<select id="cf-axis"><option value="X">+X</option><option value="Y">+Y</option><option value="Z">+Z</option></select></label></div>
-  <div id="cf-spec"></div><div id="cf-state" role="status"></div>
+  <div id="cf-spec"></div><div id="cf-state" role="status"></div><div id="cf-repair" hidden><label><input type="checkbox" id="cf-proxy-view"> View computational hull</label><p class="cf-copy">The computational surface differs from the original. Review its geometry before using it. A convex proxy may fill concavities, omit detail or include appendages.</p><label><input type="checkbox" id="cf-accept-repair"> I accept this approximation for exploratory hull CFD only</label></div>
   <div class="cf-actions"><button id="cf-use" disabled>Apply geometry only</button><button id="cf-remove" class="plain" hidden>Detach active CFD</button></div>
   ${reviewMarkup()}
-  <p class="cf-copy">Use one closed, outward-facing hull, 0.5–6 m long and 0.08–1 m across. Keep each movable part in a separate closed mesh. Click a shell to review its role. Set mass, buoyancy and actuator limits separately.</p>
+  <p class="cf-copy">Import a hull 0.5–6 m long and 0.08–1 m across. Flusim checks the original and offers a clearly labelled computational repair or convex proxy when needed. Keep each movable part in a separate closed mesh. Click a shell to review its role. Set mass, buoyancy and actuator limits separately.</p>
   <details class="cf-guide"><summary>How the CFD results affect your mission</summary>
    <p><strong>Start with a baseline.</strong> Apply geometry only, run your route and save the report. Pick test speeds that bracket the forward speed through the water, including the effect of currents.</p>
    <p><strong>Model a tow test.</strong> OpenFOAM holds the hull still in uniform flow at each speed. It integrates pressure and viscous forces to get drag, then calculates the drag coefficient using the reference area A and water density ρ.</p>
@@ -7613,7 +7731,7 @@ ${sweepMarkup()}
 }
 // Software projection stays available even on machines without WebGL.
 function draw(){
- const mesh=preview||model;
+ const mesh=$('proxy-view')?.checked&&model?model:preview||model;
  if(!mesh)return;
  const el=$('model'),w=el.clientWidth,h=el.clientHeight,g=el.getContext('2d');if(!g||!w||!h)return;
  const scale=Math.min(2,window.devicePixelRatio||1);
@@ -7727,9 +7845,10 @@ function issue(){
  return P.conditions(Object.fromEntries(Object.keys(P.titles).map(k=>[k,$('input-'+k).value])),assembly.parts,$('layout').value||'grid');
 }
 function readiness(){
- const ok=!!(info&&verified);
- $('sweep-status').textContent=ok?'Verified geometry':assembly?'Check components':'Load a model';
- $('confirm').disabled=busy||!assembly||!info;
+ const changed=assembly?.prepared?.method!=='original';
+ const ok=!!(info&&verified&&!changed);
+ $('sweep-status').textContent=ok?'Verified geometry':assembly&&changed?'Original closed shells required':assembly?'Check components':'Load a model';
+ $('confirm').disabled=busy||!assembly||!info||changed;
  $('open-db').disabled=busy||!ok;
  $('apply-db').disabled=busy||!ok||!database;
  $('pair').disabled=busy||!assembly||!['propeller','rudder','elevator','aileron_port'].every(role=>assembly.parts.some(p=>p.role===role));
@@ -7787,8 +7906,8 @@ function selectRole(){
    const p=selected(),next=$('role').value,primary=next==='hull'&&assembly.hull!==p;
    try{P.assign(assembly,p,next)}finally{editor()}
    invalidate('Assignment changed. Verify parts before exporting.');
-   if(primary){clearCurve();await primaryHull()}
-   else{preview=P.render(assembly,true);draw()}
+   if(primary){clearCurve();assembly.prepared=null;$('accept-repair').checked=false;$('proxy-view').checked=false;await primaryHull()}
+   else{preview=P.render(assembly,true);if(model)model.visualVertices=P.render(assembly).vertices;draw()}
  },'checked');
 }
 function confirm(){
@@ -8005,7 +8124,7 @@ async function task(cb,id='state'){
 }
 function clearCurve(){info=last=result=null;$('output').hidden=true;showNote('progress','');showNote('feedback','')}
 async function select(file){
- assembly=null;preview=null;pickPoint=null;isolated=false;invalidate();$('parts').hidden=true;
+ assembly=null;preview=null;pickPoint=null;isolated=false;$('repair').hidden=true;$('accept-repair').checked=false;$('proxy-view').checked=false;invalidate();$('parts').hidden=true;
  sourceFile=file;model=null;clearCurve();$('model').hidden=true;$('empty').hidden=false;$('home').hidden=true;
  $('filename').textContent=file.name;$('spec').textContent='';showNote('state','Checking geometry…');
  if(file.size>=32*1024**2)throw Error('Use a file under 32 MiB.');
@@ -8018,16 +8137,27 @@ async function select(file){
  await primaryHull();
 }
 async function primaryHull(){
- model=null;preview=assembly.model;
- try{
-  model=P.geometry(assembly);preview=P.render(assembly,true);
- }finally{draw()}
- const status=Hull.check(model);
- $('spec').innerHTML=[['Length',n(model.length)+' m'],['Diameter',n(model.diameter)+' m'],['Surface',n(status.areaM2)+' m²'],['Triangles',model.count.toLocaleString()]].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('');
- if(!status.closed)throw Error('Display only. '+status.reason);
+ model=null;info=null;preview=assembly.model;
+ const source=P.geometry(assembly);preview=P.render(assembly,true);
+ const prep=assembly.prepared||(assembly.prepared=Hull.prepare(source));
+ model=prep.mesh;
+ $('repair').hidden=prep.method==='original'||!model;
+ draw();
+ const status=prep.status;
+ $('spec').innerHTML=[['Length',n(source.length)+' m'],['Diameter',n(source.diameter)+' m'],['Visual triangles',preview.count.toLocaleString()],['Computational triangles',model?model.count.toLocaleString():'—'],['Surface',n(status.areaM2)+' m²'],['Volume',n(status.volumeM3,4)+' m³']].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('');
+ if(!model)throw Error('Display only. '+status.reason+' No safe computational hull could be constructed.');
+ model.area=status.areaM2;model.volume=status.volumeM3;
+ model.visualVertices=P.render(assembly).vertices;
+ model.preprocessing=prep.method;
+ delete model.fingerprint;
+ if(prep.method!=='original'&&!$('accept-repair').checked){
+  showNote('state','Original: '+prep.source.reason+' · Generated '+prep.method+' · closed computational surface. Apply geometry for engineering estimates, or review and accept for exploratory hull CFD. Component sweeps require original certified shells.',true);
+  return;
+ }
  info=await F.geometry(model,api.config());model.fingerprint=info.shape.stlSha256;
- showNote('state','Closed hull · '+n(status.volumeM3,4)+' m³ · '+model.fingerprint.slice(0,12));
+ showNote('state',(prep.method==='original'?'Closed original hull':('Exploratory '+prep.method+' · not validated against the original'))+' · '+n(status.volumeM3,4)+' m³ · '+model.fingerprint.slice(0,12),prep.method!=='original');
 }
+
 let original;
 function receive(raw){
  verifyWater();
@@ -8178,7 +8308,9 @@ function bind(){
   return api.apply(model,result,couple,couple&&$('turbulence').checked,
     couple&&!!result.diskRadii&&diskCompatible()&&$('disk-average').checked)
  },'feedback');
- $('use').onclick=()=>task(()=>api.apply(assembly?.parts.length>1?P.render(assembly):model,null,false,false,false))
+ $('proxy-view').onchange=draw;
+ $('accept-repair').onchange=()=>task(async()=>{clearCurve();invalidate();await primaryHull()});
+ $('use').onclick=()=>task(()=>api.apply(model,null,false,false,false))
 }
 function study(screened=false){
  if(!globalThis.FlusimFiles?.study)return;
@@ -8909,7 +9041,7 @@ function go(dest){
     toast('CFD load database applied. Check the live lookup mode during the mission.');
   },
   apply:(mesh,profile,coupled,turbulence,diskAverage)=>{
-    const next={...c,length:mesh.length,diameter:mesh.diameter,name:'Custom AUV'};
+    const next={...c,length:mesh.length,diameter:mesh.diameter,name:mesh.preprocessing&&mesh.preprocessing!=='original'?'Custom AUV · '+mesh.preprocessing:'Custom AUV'};
     clearDB(next);
     if(profile){
      next.cfd=profile;
@@ -9476,7 +9608,7 @@ globalThis.oceanView=function(canvas,cameraState){
   const hemi=new T.HemisphereLight(0xd4faff,0x3f707e,1.75),sun=new T.DirectionalLight(0xfff5db,3.05),rim=new T.DirectionalLight(0x45cfff,2.1);
   sun.position.set(12,84,-23);rim.position.set(-55,12,33);scene.add(hemi,sun,rim);
   if(meshRef){
-   const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.BufferAttribute(meshRef.vertices,3));geometry.computeVertexNormals();
+   const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.BufferAttribute(meshRef.visualVertices||meshRef.vertices,3));geometry.computeVertexNormals();
    auv={body:new T.Mesh(geometry,new T.MeshStandardMaterial({color:0xffb521,side:T.DoubleSide,roughness:.39,metalness:.31})),rotor:new T.Group()}
   }else auv=vehicle(s.c);
   scene.add(auv.body);
