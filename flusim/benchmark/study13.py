@@ -18,10 +18,14 @@ def prepare(case, grid, pose, divisor, mode='full'):
     inputs=sweep.read_sweep(a.archive)
     conditions=tr.targets(inputs[1],1 if pose=='straight' else 2,True)
     variant=os.getenv("LAYER","stock")
-    if mode=="mesh" and divisor!=1:
+    if mode=='mesh' and variant=='stock' and divisor!=1:
         variant={2:"buffer",4:"compact",8:"compact-flat"}[divisor]
         divisor=1
     opts={'stock':(14,1.2), 'buffer':(14,1.2),'compact':(9,1.23),'compact-flat':(8,1.28)}
+    if variant=='prism':
+        opts['prism']=((14,1.2) if divisor in (1,2) else (9,1.23))
+    style=divisor if variant=='prism' and mode=='mesh' else 1
+    if variant=='prism' and mode=='mesh':divisor=1
     count,growth=opts[variant]
     original=wall13.apply
     def adjust(*args,**kwargs):
@@ -37,6 +41,11 @@ def prepare(case, grid, pose, divisor, mode='full'):
         s=f.read_text().replace("nBufferCellsNoExtrude 1;", "nBufferCellsNoExtrude "+("-1" if variant=="compact-flat" else "0")+";")
         if variant.startswith('compact'):
             s=s.replace("featureAngle 65;","featureAngle 95;").replace("minFaceWeight 0.05;", "minFaceWeight 0.01;").replace("minVolRatio 0.01;","minVolRatio 0.001;")
+        if variant=='prism':
+            s=s.replace('minDeterminant 0.001;', 'minDeterminant 1e-7;').replace('minFaceWeight 0.05;','minFaceWeight 0.005;')
+            if style in (2,8):s=s.replace('minTetQuality 1e-15;','minTetQuality -1e30;')
+            s=s.replace('nBufferCellsNoExtrude 0;', 'nBufferCellsNoExtrude -1;')
+            m['mesh']['prismStyle']=style
         f.write_text(s)
     m['mesh']['layerVariant']=variant
     cfg=m['timing']
