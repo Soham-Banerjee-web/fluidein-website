@@ -14,8 +14,20 @@ jobs:
           persist-credentials: false
           sparse-checkout: flusim/benchmark
       - name: Identify public SVA measurement format
+        continue-on-error: true
         run: |
-          curl --fail --location --max-time 30 -o /tmp/vp1304-ldv.zip https://www.sva-potsdam.de/wp-content/uploads/2016/03/Velocities-_0.200D.zip && sha256sum /tmp/vp1304-ldv.zip && unzip -l /tmp/vp1304-ldv.zip | head -20 && unzip -p /tmp/vp1304-ldv.zip | head -c 1800 | strings || true
+          curl --fail --location --max-time 45 -o /tmp/vp1304-ldv.zip https://www.sva-potsdam.de/wp-content/uploads/2016/03/Velocities-_0.200D.zip
+          echo "75edb483d6d76ae398bc10a6fc2e8cae9dda6a798a2a869b9a07c698a2debe30  /tmp/vp1304-ldv.zip" | sha256sum -c -
+          python3 -m pip install -q xlrd==2.0.2
+          python3 - <<'PY'
+          import xlrd,zipfile
+          book=xlrd.open_workbook(file_contents=zipfile.ZipFile('/tmp/vp1304-ldv.zip').read('Velocities _0.200D.xls'))
+          print('SHEETS',book.sheet_names())
+          for s in book.sheets()[:2]:
+              print(s.name,s.nrows,s.ncols)
+              for i in range(min(14,s.nrows)):
+                  print('SVA',i,s.row_values(i)[:13])
+          PY
       - name: Prepare canonical powered trial
         working-directory: flusim/benchmark
         run: python3 -B study13.py make
