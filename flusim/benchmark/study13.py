@@ -55,6 +55,28 @@ def prepare(case, grid, pose, divisor, mode='full'):
                 s=s.replace("maxFaceThicknessRatio 0.5;","maxFaceThicknessRatio 0.8;")
             m['mesh']['prismStyle']=style
         f.write_text(s)
+    if os.getenv('FIN_LEVEL')=='1':
+        require(variant=='edge' and grid in ('standard','fine'), 'Select a qualified layer recipe and base grid')
+        mesh=m['mesh']
+        f=case/'system/snappyHexMeshDict'
+        s=f.read_text()
+        for name,target in mesh['patchTargets'].items():
+            if name=='hull': continue
+            level=target['level']
+            new=level+1
+            s=tr.replace(s,name+' { level ('+str(level)+' '+str(level)+');',name+' { level ('+str(new)+' '+str(new)+');')
+            band=name+' { mode distance; levels ('
+            s=tr.replace(s,band,band+'('+format(target['cell'],'.12g')+' '+str(new)+') ')
+            target.update(level=new,cell=target['cell']/2)
+            local=mesh['wallPlan13']['patches'][name]
+            local['localCellM']=min(local['localCellM'],target['cell'])
+            require(local['lastLayerM']<=.85*local['localCellM'],'Insufficient control clearance')
+        cap=3200000 if grid=='standard' else 5000000
+        for key in ['maxLocalCells','maxGlobalCells']:
+            s=tr.replace(s,key+' '+str(mesh['cellLimit'])+';',key+' '+str(cap)+';')
+        mesh.update(cellLimit=cap,extraFinLevels=1)
+        f.write_text(s)
+        variant='edge-fin'
     m['mesh']['layerVariant']=variant
     cfg=m['timing']
     m.update(stage=mode,pose=pose,divisor=divisor)
