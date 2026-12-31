@@ -42,7 +42,7 @@ def atomic(p, data):
 
 def digest(paths,case):
     h = hashlib.sha256()
-    for p in sorted(paths):
+    for p in sorted(paths,key=lambda path:path.relative_to(case).parts):
         need(p.is_file() and not p.is_symlink() and p.stat().st_size, 'Missing or empty '+str(p))
         h.update(p.relative_to(case).as_posix().encode()+b'\0')
         h.update(str(p.stat().st_size).encode()+b'\0')
@@ -89,9 +89,26 @@ def restart(case, last):
     return paths
 
 
+def definition(case):
+    paths = [case/k for k in ('condition.json','input.json') if (case/k).is_file()]
+    need(len(paths)==1, 'Require exactly one case description')
+    return paths[0]
+
+
+def metadata(case):
+    path = definition(case)
+    cfg = read(path)
+    if path.name=='condition.json':
+        return cfg
+    need(cfg['model']=='rotor' and cfg['source'], 'Expected an isolated rotating source')
+    n = len(cfg['rOverR'])*len(cfg['xOverD'])
+    need(n>0, 'No wake stations')
+    return dict(timing=cfg['clock'],vpStations=n)
+
+
 def payload(case, state):
     dirs = [case/k for k in ('0','system','constant',HIST)] + restart(case,state['segments'][-1])
-    return [p for d in dirs for p in files(d)] + [case/'condition.json',*case.glob('log.*')]
+    return [p for d in dirs for p in files(d)] + [definition(case),*case.glob('log.*')]
 
 
 def verify(case,state):
@@ -103,7 +120,8 @@ def verify(case,state):
 def begin(case,until=None):
     need(not any((case/p).exists() for p in (LOG,'postProcessing','pending13.json',STOP)),
          'New segment requires a clean working case')
-    cfg = read(case/'condition.json')['timing']
+    meta = metadata(case)
+    cfg = meta['timing']
     control = case/'system/controlDict'
     base = case/HIST/'controlDict.initial'
     start = 0.
@@ -118,9 +136,13 @@ def begin(case,until=None):
         shutil.copyfile(control,base)
     end = cfg['end'] if until is None else until
     need(0<=start<end<=cfg['end'], 'Invalid physical endpoint')
+    if 'vpStations' in meta:
+        steps=(end-start)/cfg['maxDeltaT']
+        need(round(steps)>0 and near(steps,round(steps)), 'Stop must match the fixed timestep')
     s = base.read_text()
     for k,v in dict(startFrom='latestTime',stopAt='endTime',endTime=format(end,'.16g'),
-                    writeControl='adjustableRunTime',writeInterval=format(end-start,'.16g'),
+                    writeControl='timeStep' if 'vpStations' in meta else 'adjustableRunTime',
+                    writeInterval=round(steps) if 'vpStations' in meta else format(end-start,'.16g'),
                     writeFormat='binary',timePrecision=15,writePrecision=15).items():
         s,n = re.subn(r'(?m)^'+k+r'[ \t]+[^;]+;',f'{k} {v};',s)
         need(n==1, 'Missing top-level '+k)
@@ -165,10 +187,13 @@ def clock(root, previous, target, limit):
 def monitors(root,meta,times):
     """Every monitor must contain exactly one record per physical step (one per patch for y+)."""
     post = root/'postProcessing'
-    quantities = [(d,f,9) for d in ('hullForces',*meta['loadMonitors'].values())
-                  for f in ('force.dat','moment.dat')]
-    n = len(meta['wakePositions'])
-    quantities.extend([('wake','U',3*n),('wake','k',n),('wake','omega',n),('wall','yPlus.dat',0)])
+    if 'vpStations' in meta:
+        quantities = [('wake','U',3*meta['vpStations'])]
+    else:
+        quantities = [(d,f,9) for d in ('hullForces',*meta['loadMonitors'].values())
+                      for f in ('force.dat','moment.dat')]
+        n = len(meta['wakePositions'])
+        quantities.extend([('wake','U',3*n),('wake','k',n),('wake','omega',n),('wall','yPlus.dat',0)])
     for d,f,width in quantities:
         matches = list((post/d).glob('*/'+f))
         need(len(matches)==1,'Missing or ambiguous monitor '+d+'/'+f)
@@ -212,13 +237,17 @@ def stitch(case,state,meta):
 def seal(case,archive=None):
     pending = read(case/'pending13.json')
     need(pending['control']==digest([case/'system/controlDict'],case),'Control settings changed during segment')
-    meta = read(case/'condition.json')
+    meta = metadata(case)
     cfg = meta['timing']
     state = read(case/STATE) if (case/STATE).exists() else dict(segments=[])
     parts = state['segments']
     prev = parts[-1] if parts else dict(end=0.,index=0)
     need(prev['end']==pending['start'],'Mismatched segment')
     times,seg = clock(case,prev,pending['target'],cfg['maxDeltaT'])
+    if 'vpStations' in meta:
+        need(near(seg['end'],pending['target']) and
+             all(near(t,(prev['index']+j)*cfg['maxDeltaT']) for j,t in enumerate(times,1)),
+             'Incomplete fixed-step wake segment')
     list(monitors(case,meta,times))
     done = near(seg['end'],cfg['end'])
     if not done:

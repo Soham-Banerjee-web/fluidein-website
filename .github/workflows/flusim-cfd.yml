@@ -1,16 +1,17 @@
-name: Flusim finer step deflected AUV with corrected startup
+name: Flusim matched startup and half step deflected AUV
 on:
   push:
     branches: [flusim/cfd-validation-09]
 permissions:
   contents: read
+  actions: read
 jobs:
-  pilot-selected-2-s1:
+  pilot-selected-2-s1b:
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     env:
-      SEG: pilot-selected-2-s1
-      PREVIOUS: pilot-selected-2-s0
+      SEG: pilot-selected-2-s1b
+      PREVIOUS: pilot-selected-1-s1
       LAYER: edge
       STYLE: "1"
       PISO: "1"
@@ -20,30 +21,26 @@ jobs:
       GRID: pilot
       POSE: selected
       DIVISOR: 2
-    steps: &startCase
+    steps: &forkCase
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           sparse-checkout: flusim/benchmark
-      - name: Build case
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-${{ env.PREVIOUS }}
+          path: flusim/benchmark
+          github-token: ${{ github.token }}
+          run-id: 52895788014
+      - name: Restore checked mesh and fields
         working-directory: flusim/benchmark
-        run: python3 -B study13.py make
+        run: tar -xf next.tar && mv next.tar previous.tar
       - name: OpenFOAM transient segment
         working-directory: flusim/benchmark
         run: |
-          if test -f sweepCase/checkpoint13.json; then
-            python3 -B segment13.py begin sweepCase
-          else
-            python3 -B segment13.py begin sweepCase --until 0.03
-          fi
-          cp sweepCase/system/fvSolution normalSolution
-          sed -i -e 's/nOuterCorrectors 1;/nOuterCorrectors 2;/' -e 's/nNonOrthogonalCorrectors 0;/nNonOrthogonalCorrectors 1;/' sweepCase/system/fvSolution
-          grep -q 'nOuterCorrectors 2;' sweepCase/system/fvSolution
-          grep -q 'nNonOrthogonalCorrectors 1;' sweepCase/system/fvSolution
-          cp sweepCase/system/fvSolution sweepCase/history13/fvSolution.startup
+          python3 -B clock_branch13.py
+          python3 -B segment13.py begin sweepCase --until 0.05
           bash docker13.sh
-          mv normalSolution sweepCase/system/fvSolution
-          python3 -c "import re;times=re.findall(r'^Time = (.*)',open('sweepCase/log.pimpleFoam').read(),re.M);assert abs(float(times[-1])-.03)<1e-11"
       - name: Check fields and clocks
         id: checkpoint
         working-directory: flusim/benchmark
@@ -77,7 +74,7 @@ jobs:
           path: |
             flusim/benchmark/sweepCase/log.*
             flusim/benchmark/sweepCase/*.json
-            flusim/benchmark/sweepCase/history13/fvSolution.startup
+            flusim/benchmark/sweepCase/history13/parent13/
             flusim/benchmark/sweepCase/history13/*/controlDict
             flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
             flusim/benchmark/sweepCase/postProcessing/
@@ -87,11 +84,11 @@ jobs:
   pilot-selected-2-s2:
     runs-on: ubuntu-24.04
     timeout-minutes: 355
-    needs: pilot-selected-2-s1
-    if: needs.pilot-selected-2-s1.outputs.more == 'yes'
+    needs: pilot-selected-2-s1b
+    if: needs.pilot-selected-2-s1b.outputs.more == 'yes'
     env:
       SEG: pilot-selected-2-s2
-      PREVIOUS: pilot-selected-2-s1
+      PREVIOUS: pilot-selected-2-s1b
       LAYER: edge
       STYLE: "1"
       PISO: "1"
@@ -116,11 +113,7 @@ jobs:
       - name: OpenFOAM transient segment
         working-directory: flusim/benchmark
         run: |
-          if test -f sweepCase/checkpoint13.json; then
-            python3 -B segment13.py begin sweepCase
-          else
-            python3 -B segment13.py begin sweepCase --until 0.03
-          fi
+          python3 -B segment13.py begin sweepCase
           bash docker13.sh
       - name: Check fields and clocks
         id: checkpoint
@@ -155,7 +148,7 @@ jobs:
           path: |
             flusim/benchmark/sweepCase/log.*
             flusim/benchmark/sweepCase/*.json
-            flusim/benchmark/sweepCase/history13/fvSolution.startup
+            flusim/benchmark/sweepCase/history13/parent13/
             flusim/benchmark/sweepCase/history13/*/controlDict
             flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
             flusim/benchmark/sweepCase/postProcessing/
