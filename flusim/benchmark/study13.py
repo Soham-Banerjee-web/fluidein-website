@@ -1,0 +1,129 @@
+"""CI adapter. Uses the original solver screens without modifying thresholds."""
+from pathlib import Path
+import base64, gzip, sys, os, json, re, hashlib, math, traceback
+import sweep, transient13 as tr, time_history13 as hist, wall13, rotor13
+from foamcase import require
+
+CASE = Path('sweepCase')
+ARCHIVE = '43516a664a2af4e7594b54be69b26536ca0200571d5d5240a98a07c7abb4e3fb'
+LEVELS = ('pilot', 'standard', 'fine', 'finer')
+POSES = ('straight', 'selected', 'trim')
+
+def prepare(case, grid, pose, divisor, mode='full'):
+    require(mode in ('trial','full','mesh'), 'Invalid stage')
+    require(grid in LEVELS and pose in POSES and divisor in (1,2,4,8), 'Unrecognised case')
+    a=tr.parser().parse_args(['multipart.zip','--out',str(case),'--kq','0.03'])
+    a.archive_hash=hashlib.sha256(a.archive.read_bytes()).hexdigest()
+    require(a.archive_hash==ARCHIVE, 'Assembly has changed')
+    inputs=sweep.read_sweep(a.archive)
+    conditions=tr.targets(inputs[1],1 if pose=='straight' else 2,True)
+    m=tr.prepare(case,inputs,conditions['trim' if pose=='trim' else 'selected'],grid,a)
+    cfg=m['timing']
+    m.update(stage=mode,pose=pose,divisor=divisor)
+    cfg['maxCo']/=divisor
+    cfg['maxDeltaT']/=divisor
+    cfg['stepsPerPass']*=divisor
+    cfg['minimumSteps']=math.ceil(cfg['end']/cfg['maxDeltaT']-1e-7)
+    ctrl=case/'system/controlDict'
+    s=tr.replace(ctrl.read_text(),'type yPlus;', 'type yPlus;\n        writeFields false;')
+    # Leave 1% margin for the adjustable writing clock to land exactly at endTime.
+    for key, value in [('maxCo',cfg['maxCo']),('maxDeltaT',.99*cfg['maxDeltaT']),('deltaT',cfg['maxDeltaT']/100)]:
+        s,n=re.subn('(?m)^'+key+r'\s+[^;]+;', key+' '+format(value,'.14g')+';',s)
+        require(n==1,'Malformed time controls')
+    if mode=='trial':
+        s=re.sub('(?m)^endTime .*;', 'endTime 0.016;',s)
+        s=re.sub('(?m)^writeInterval .*;', 'writeInterval 0.016;',s)
+    ctrl.write_text(s)
+    m['numerics']={'maxStepUsed':.99*cfg['maxDeltaT'],'outer':2,'pressure':2,'nonOrthogonal':1,
+                    'scheme':'backward, linearUpwind grad(U)'}
+    sweep.save(case/'condition.json',m)
+    print('INPUT',grid,pose,mode,m['condition'],cfg)
+    return m
+
+def save(case, out):
+    data=json.dumps(out,allow_nan=False,sort_keys=True,indent=2)
+    (case/'point.json').write_text(data+'\n')
+    encoded=base64.b64encode(gzip.compress(data.encode(),mtime=0)).decode()
+    for i in range(0,len(encoded),1400):
+        print('POINT13:'+encoded[i:i+1400])
+    print('POINT_DIGEST',hashlib.sha256(data.encode()).hexdigest())
+
+def mesh_read(case,m):
+    path=case/'constant/polyMesh'
+    surface=(case/'log.surfaceCheck').read_text()
+    require('Surface is closed' in surface and 'Surface is not self-intersecting' in surface,'Invalid surface')
+    mesh=sweep.mesh_quality((case/'log.checkMesh').read_text(),(path/'boundary').read_text(),m)
+    h=hashlib.sha256()
+    for name in ('points','faces','owner','neighbour','boundary'):
+        with (path/name).open('rb') as f:
+            for chunk in iter(lambda:f.read(1048576),b''):h.update(chunk)
+    mesh['meshSha256']=h.hexdigest()
+    snappy=(case/'log.snappyHexMesh').read_text()
+    mesh['lastLayerRows']={}
+    for line in snappy.splitlines():
+        parts=line.split()
+        if len(parts)==6 and parts[0] in m['patches'] and parts[1].isdigit() and parts[2].isdigit():
+            mesh['lastLayerRows'][parts[0]]=list(map(float,parts[1:]))
+    mesh['layerPassed']=False
+    try:
+        wall13.check_attainment(snappy,mesh)
+        mesh['layerPassed']=True
+    except Exception as e:
+        mesh['layerFailure']=str(e)
+    sweep.save(case/'mesh.json',mesh)
+    return mesh
+
+def report(case):
+    m=json.loads((case/'condition.json').read_text())
+    out={k:m[k] for k in ('stage','grid','condition','pose','divisor','numerics','archiveSha256','timing')}
+    out.update(databaseReleased=False,screenPassed=False,issues=[],complete=False,
+               commit=os.getenv('GITHUB_SHA'),runId=os.getenv('GITHUB_RUN_ID'))
+    try:
+        mesh=mesh_read(case,m)
+        out.update(meshSha256=mesh['meshSha256'],cells=mesh['cells'],mesh=mesh)
+        if not mesh['layerPassed']:out['issues'].append(mesh['layerFailure'])
+        if m['stage']=='mesh':return
+        log=(case/'log.pimpleFoam').read_text(errors='replace')
+        times=[float(v) for v in re.findall(r'(?m)^Time\s*=\s*(\S+)\s*$',log)]
+        status=dict(steps=len(times),endTime=times[-1] if times else 0,
+                    endMarker=bool(re.search(r'(?m)^End\s*$',log)))
+        out['actual']=status
+        if times:
+            status['peakDt']=max(b-a for a,b in zip([0.]+times,times))
+            elapsed=re.findall(r'ClockTime = ([\d.]+) s',log)
+            if elapsed:status['wallSeconds']=float(elapsed[-1])
+        out['sourceAudit']=rotor13.audit(log,m['rotor13'])
+        if m['stage']=='trial':
+            out['issues'].append('Commissioning interval only')
+            require(status['endMarker'] and hist.close(status['endTime'],.016),'Failed pilot')
+            return
+        cfg=m['timing']
+        require(times and hist.close(times[-1],cfg['end']) and status['endMarker'],
+                'Incomplete time integration')
+        # Keep descriptive means from a complete clock even if quality gates reject the point.
+        win=hist.Window(times,cfg)
+        back=sweep.transpose(m['bodyToWind'])
+        out['diagnosticLoads']={}
+        for k,d in [('total','hullForces'),*m['loadMonitors'].items()]:
+            entry,_=hist.loads(case/'postProcessing'/d,times,win,back,m['hinges'].get(k))
+            out['diagnosticLoads'][k]=entry
+        out['complete']=True
+        point=hist.reduce_case(case,m,mesh,log)
+        out.update(point)
+        out.pop('diagnosticLoads')
+    except Exception as e:
+        out['issues'].append(str(e))
+        out['screenPassed']=False
+        raise
+    finally:
+        print('OBSERVED',out.get('cells'),out.get('actual'),out['issues'])
+        save(case,out)
+
+if __name__=='__main__':
+    if sys.argv[1]=='make':
+        prepare(CASE, os.getenv('GRID','pilot'),os.getenv('POSE','selected'),
+                int(os.getenv('DIVISOR','1')),os.getenv('STAGE','trial'))
+    elif sys.argv[1]=='report':
+        report(CASE)
+    else:
+        raise SystemExit('Choose make or report')

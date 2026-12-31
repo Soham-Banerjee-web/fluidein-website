@@ -1,25 +1,41 @@
-name: Flusim 1.2 common window check
+name: Flusim transient powered assembly
 on:
   push:
     branches: [flusim/cfd-validation-09]
 permissions:
-  actions: read
   contents: read
 jobs:
-  compare:
+  pilot:
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           sparse-checkout: flusim/benchmark
-      - uses: actions/download-artifact@v4
+      - name: Identify public SVA measurement format
+        run: |
+          curl --fail --location --max-time 30 -o /tmp/vp1304-ldv.zip https://www.sva-potsdam.de/wp-content/uploads/2016/03/Velocities-_0.200D.zip && sha256sum /tmp/vp1304-ldv.zip && unzip -l /tmp/vp1304-ldv.zip | head -20 && unzip -p /tmp/vp1304-ldv.zip | head -c 1800 | strings || true
+      - name: Prepare canonical powered trial
+        working-directory: flusim/benchmark
+        run: python3 -B study13.py make
+      - name: Mesh and solve
+        working-directory: flusim/benchmark
+        run: bash docker13.sh
+      - name: Assess
+        if: always()
+        working-directory: flusim/benchmark
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -55 "$f" | cut -c1-210; done
+          python3 -B study13.py report
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          pattern: openfoam-diagnostics-*
-          path: flusim/benchmark/raw
-          run-id: 52759475821
-          github-token: ${{ github.token }}
-      - run: |
-          cd flusim/benchmark
-          python3 -B common12.py
+          name: transient-pilot
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/postProcessing/
+            flusim/benchmark/sweepCase/constant/polyMesh/boundary
+            flusim/benchmark/sweepCase/*.json
+

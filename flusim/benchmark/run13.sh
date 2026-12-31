@@ -1,0 +1,17 @@
+source /usr/lib/openfoam/openfoam2606/etc/bashrc
+set -e
+command -v wmake
+command -v pimpleFoam
+cd sweepCase
+surfaceCheck -checkSelfIntersection constant/triSurface/assembly.stl > log.surfaceCheck 2>&1
+grep -q "Surface is not self-intersecting" log.surfaceCheck
+blockMesh > log.blockMesh 2>&1
+snappyHexMesh -overwrite > log.snappyHexMesh 2>&1
+checkMesh > log.checkMesh 2>&1
+tail -36 log.checkMesh
+grep -q "Mesh OK" log.checkMesh
+topoSet > log.topoSet 2>&1
+echo "FoamFile { version 2.0; format ascii; class dictionary; object decomposeParDict; } numberOfSubdomains 4; method scotch;" > system/decomposeParDict
+decomposePar > log.decomposePar 2>&1
+mpirun --oversubscribe -np 4 pimpleFoam -parallel > log.pimpleFoam 2>&1
+
