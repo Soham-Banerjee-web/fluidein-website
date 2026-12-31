@@ -1,4 +1,4 @@
-name: Flusim 1.3 targeted control-surface refinement
+name: Flusim 1.3 1.50 mm fin meshes
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        row: ["mesh-standard-selected-1","mesh-standard-trim-1","mesh-fine-selected-1","mesh-fine-trim-1"]
+        row: ["mesh-finer-selected-1","mesh-finer-trim-1"]
     env:
       LAYER: edge
       FIN_LEVEL: "1"

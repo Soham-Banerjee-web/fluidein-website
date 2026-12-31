@@ -56,7 +56,7 @@ def prepare(case, grid, pose, divisor, mode='full'):
             m['mesh']['prismStyle']=style
         f.write_text(s)
     if os.getenv('FIN_LEVEL')=='1':
-        require(variant=='edge' and grid in ('standard','fine'), 'Select a qualified layer recipe and base grid')
+        require(variant=='edge' and grid in ('standard','fine','finer'), 'Select a qualified layer recipe and base grid')
         mesh=m['mesh']
         f=case/'system/snappyHexMeshDict'
         s=f.read_text()
@@ -71,7 +71,7 @@ def prepare(case, grid, pose, divisor, mode='full'):
             local=mesh['wallPlan13']['patches'][name]
             local['localCellM']=min(local['localCellM'],target['cell'])
             require(local['lastLayerM']<=.85*local['localCellM'],'Insufficient control clearance')
-        cap=3200000 if grid=='standard' else 5000000
+        cap={'standard':3200000,'fine':5000000,'finer':5900000}[grid]
         for key in ['maxLocalCells','maxGlobalCells']:
             s=tr.replace(s,key+' '+str(mesh['cellLimit'])+';',key+' '+str(cap)+';')
         mesh.update(cellLimit=cap,extraFinLevels=1)
