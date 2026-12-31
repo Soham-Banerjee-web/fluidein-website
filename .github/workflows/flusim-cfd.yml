@@ -1,4 +1,4 @@
-name: Flusim v1.3 benchmark geometry recheck
+name: Flusim v1.3 benchmark wall layer comparison
 on:
   push:
     branches: [flusim/cfd-validation-09]
