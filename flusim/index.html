@@ -171,6 +171,10 @@ footer .brand{color:#fff}footer .brand svg{width:140px}
 @media(max-width:365px){.subnav .btn{display:none}}
 @media(max-width:375px){.feature small{display:none}.feature{min-height:71px}.subnav .btn{padding-inline:10px}.copy .btn{padding-inline:10px}.start .photo{height:49%}}
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*{transition:none!important;animation:none!important}.photo{transform:none!important}}
+nav .return-fluidein{display:inline-flex;align-items:center;justify-content:center;min-height:43px;padding:0 12px;border:1px solid #10385845;border-radius:10px;background:#ffffffb5;white-space:nowrap}nav .return-fluidein:after{display:none}nav .return-fluidein:hover{background:white;border-color:#10385880}
+@media(max-width:1140px){nav{gap:12px}}
+@media(max-width:920px){nav{position:absolute;inset:73px var(--pad) auto;flex-direction:column;align-items:stretch;gap:0;background:#f8fcff;box-shadow:0 20px 55px #04254121;padding:12px 23px;border-radius:12px;z-index:2;font-size:16px}nav a:after,nav:not(.open){display:none}#menu{display:flex;padding:8px 2px 8px 6px;border:0;background:transparent;color:inherit;cursor:pointer}nav .return-fluidein{margin:5px 0 8px;justify-content:flex-start}}
+@media(max-aspect-ratio:6/5){nav .return-fluidein{margin:5px 0 8px;justify-content:flex-start}}
 </style>
 </head>
 <body>
@@ -182,7 +186,7 @@ footer .brand{color:#fff}footer .brand svg{width:140px}
 <img class="photo" id="ship" src="./surface.png" alt="" fetchpriority="high" width="1672" height="941">
 <header>
 <a href="#surface" class="brand" aria-label="Fluidein Flusim home"><svg aria-hidden="true" viewBox="0 0 855 142"><use href="#fluidein"/></svg><span>Flusim</span></a>
-<nav id="nav" aria-label="Main navigation"><a href="#surface">Overview</a><a href="#hull">Hull CFD</a><a href="#report">Performance</a><a href="#guide">Quick start</a><a class="small-autonomy" href="./simulator.html?v=11#control">Autonomy lab</a></nav>
+<nav id="nav" aria-label="Main navigation"><a href="#surface">Overview</a><a href="#hull">Hull CFD</a><a href="#report">Performance</a><a href="#guide">Quick start</a><a class="return-fluidein" href="https://fluidein.com/">&#8592; Return to Fluidein</a><a class="small-autonomy" href="./simulator.html?v=11#control">Autonomy lab</a></nav>
 <div class="subnav"><a class="btn light" href="./simulator.html?v=11#control">Autonomy lab</a>
 <button id="menu" aria-controls="nav" aria-expanded="false" aria-label="Navigation"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button></div>
 </header>

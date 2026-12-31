@@ -29,7 +29,8 @@
         ? response.text() : '')
     .then(html => {
       if (html.includes('src="./motion.js"') && html.includes('src="./reviews.js"') &&
-          html.includes('href="https://fluidein.com/">Fluidein</a>')) {
+          (html.includes('href="https://fluidein.com/">Fluidein</a>') ||
+           html.includes('class="return-fluidein" href="https://fluidein.com/"'))) {
         ready = true;
         sync();
       }
