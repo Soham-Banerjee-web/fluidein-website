@@ -13,17 +13,19 @@ jobs:
       matrix:
         plane: ["100","200"]
     steps:
-      - name: Identify public SVA measurement format
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: flusim/benchmark
+      - name: Verify raw measurements and compute shaft harmonic
+        working-directory: flusim/benchmark
         run: |
           curl --fail --location --max-time 45 -o /tmp/vp1304-ldv.zip https://www.sva-potsdam.de/wp-content/uploads/2016/03/Velocities-_0.${{ matrix.plane }}D.zip
           sha256sum /tmp/vp1304-ldv.zip
           python3 -m pip install -q xlrd==2.0.2
-          python3 - <<'PY'
-          import xlrd,zipfile
-          book=xlrd.open_workbook(file_contents=zipfile.ZipFile('/tmp/vp1304-ldv.zip').read('Velocities _0.${{ matrix.plane }}D.xls'))
-          print('SHEETS',book.sheet_names())
-          for s in book.sheets()[:2]:
-              print(s.name,s.nrows,s.ncols)
-              for i in range(min(9,s.nrows)):
-                  print('SVA',i,s.row_values(i)[:13])
-          PY
+          python3 -B ldv.py /tmp/vp1304-ldv.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: measured-${{ matrix.plane }}
+          path: flusim/benchmark/ldv-*.json
+          retention-days: 7
