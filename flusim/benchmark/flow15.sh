@@ -1,5 +1,4 @@
 set -eo pipefail
-source /usr/lib/openfoam/openfoam2606/etc/bashrc
 cd sweepCase
 surfaceCheck -checkSelfIntersection constant/triSurface/assembly.stl > log.surfaceCheck 2>&1
 grep -q "Surface is closed" log.surfaceCheck
