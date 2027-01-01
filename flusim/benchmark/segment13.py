@@ -89,6 +89,22 @@ def restart(case, last):
     return paths
 
 
+def restart_precision(case,last):
+    """Match the existing checkpoint directory's precision on all ranks."""
+    names=set()
+    for rank in ranks(case):
+        dirs=[d for d in rank.iterdir() if d.is_dir() and re.fullmatch(r'[0-9.eE+-]+',d.name)]
+        need(bool(dirs),'No restart time')
+        names.add(max(dirs,key=lambda x:float(x.name)).name)
+    need(len(names)==1,'Ranks have inconsistent time directory names')
+    name=names.pop()
+    need(near(float(name),last['end']),'Restart time differs')
+    choices=[n for n in range(1,18) if format(float(name),f'.{n}g')==name
+             and format(last['end'],f'.{n}g')==name]
+    need(bool(choices),'Cannot reproduce restart directory '+name)
+    return max(choices)
+
+
 def definition(case):
     paths = [case/k for k in ('condition.json','input.json') if (case/k).is_file()]
     need(len(paths)==1, 'Require exactly one case description')
@@ -125,11 +141,13 @@ def begin(case,until=None):
     control = case/'system/controlDict'
     base = case/HIST/'controlDict.initial'
     start = 0.
+    precision = 17
     if (case/STATE).exists():
         state = read(case/STATE)
         need(not state['complete'], 'Already finished')
         verify(case,state)
         start = state['segments'][-1]['end']
+        precision = restart_precision(case,state['segments'][-1])
     else:
         need(not (case/HIST).exists(),'Stale segment data')
         base.parent.mkdir()
@@ -143,7 +161,7 @@ def begin(case,until=None):
     for k,v in dict(startFrom='latestTime',stopAt='endTime',endTime=format(end,'.16g'),
                     writeControl='timeStep' if 'vpStations' in meta else 'adjustableRunTime',
                     writeInterval=round(steps) if 'vpStations' in meta else format(end-start,'.16g'),
-                    writeFormat='binary',timePrecision=15,writePrecision=15).items():
+                    writeFormat='binary',timePrecision=precision,writePrecision=17).items():
         s,n = re.subn(r'(?m)^'+k+r'[ \t]+[^;]+;',f'{k} {v};',s)
         need(n==1, 'Missing top-level '+k)
     s,n = re.subn(r'(?m)^functions\s*\{',lambda m:m[0]+ABORT,s)

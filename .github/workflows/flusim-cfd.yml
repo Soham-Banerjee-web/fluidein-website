@@ -1,19 +1,24 @@
-name: Flusim v1.3 benchmark mixed thickness fins
+name: Flusim public survey AUV benchmark and restart recovery
 on:
   push:
     branches: [flusim/cfd-validation-09]
 permissions:
   contents: read
+  actions: read
 jobs:
-  recheck:
+  steady:
     runs-on: ubuntu-24.04
-    timeout-minutes: 85
+    timeout-minutes: 355
     strategy:
       fail-fast: false
+      max-parallel: 5
       matrix:
-        variant: ["45-standard-selected", "45-standard-trim"]
+        flow: [tow-10, tow-15, tow-20, oblique-trim, oblique-controls]
+        grid: [standard, fine, finer]
     env:
-      VARIANT: ${{ matrix.variant }}
+      FLOW: ${{ matrix.flow }}
+      GRID: ${{ matrix.grid }}
+      RUN: steady-${{ matrix.flow }}-${{ matrix.grid }}
     defaults:
       run:
         working-directory: flusim/benchmark
@@ -22,27 +27,947 @@ jobs:
         with:
           sparse-checkout: flusim/benchmark
           persist-credentials: false
-      - name: Rebuild public benchmark assembly
-        run: python3 -B recheck13.py make "$VARIANT"
-      - name: Run OpenFOAM v2606
-        run: |
-          export RUN=mesh-recheck
-          if [[ "$VARIANT" == "45-standard-selected" ]]; then export RUN=trial-recheck; fi
-          bash docker13.sh
-      - name: Extract surface evidence
+      - name: Prepare public geometry
+        run: python3 -B flow15.py make
+      - name: Full steady 3D OpenFOAM
+        run: bash docker13.sh
+      - name: Record numerical results and wall checks
         if: always()
         run: |
-          for f in sweepCase/log.*; do echo "$f"; tail -28 "$f" | cut -c1-220; done
-          python3 -B recheck13.py report
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-200; done
+          if test -f sweepCase/condition.json; then python3 -B flow15.py report; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: geometry-${{ matrix.variant }}
+          name: steady-${{ matrix.flow }}-${{ matrix.grid }}
           retention-days: 7
           path: |
-            flusim/benchmark/wetted/
+            flusim/benchmark/sweepCase/*.json
             flusim/benchmark/sweepCase/log.*
-            flusim/benchmark/sweepCase/mesh.json
-            flusim/benchmark/sweepCase/system/snappyHexMeshDict
+            flusim/benchmark/sweepCase/postProcessing/
+            flusim/benchmark/sweepCase/system/
             flusim/benchmark/sweepCase/constant/polyMesh/boundary
+  pilot-trim-1-recover-1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      RUN: full-pilot-trim-1
+      SEG: pilot-trim-1-recover-1
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-pilot-trim-1-s2
+          path: flusim/benchmark
+          github-token: ${{ github.token }}
+          run-id: 52895788014
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B study13.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  pilot-trim-1-recover-2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: pilot-trim-1-recover-1
+    if: needs.pilot-trim-1-recover-1.outputs.more == 'yes'
+    env:
+      RUN: full-pilot-trim-1
+      SEG: pilot-trim-1-recover-2
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-pilot-trim-1-recover-1
+          path: flusim/benchmark
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B study13.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  pilot-trim-1-recover-3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: pilot-trim-1-recover-2
+    if: needs.pilot-trim-1-recover-2.outputs.more == 'yes'
+    env:
+      RUN: full-pilot-trim-1
+      SEG: pilot-trim-1-recover-3
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-pilot-trim-1-recover-2
+          path: flusim/benchmark
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B study13.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  pilot-trim-2-recover-1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      RUN: full-pilot-trim-2
+      SEG: pilot-trim-2-recover-1
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-pilot-trim-2-s4
+          path: flusim/benchmark
+          github-token: ${{ github.token }}
+          run-id: 52895788014
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B study13.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  pilot-trim-2-recover-2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: pilot-trim-2-recover-1
+    if: needs.pilot-trim-2-recover-1.outputs.more == 'yes'
+    env:
+      RUN: full-pilot-trim-2
+      SEG: pilot-trim-2-recover-2
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-pilot-trim-2-recover-1
+          path: flusim/benchmark
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B study13.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  pilot-trim-2-recover-3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: pilot-trim-2-recover-2
+    if: needs.pilot-trim-2-recover-2.outputs.more == 'yes'
+    env:
+      RUN: full-pilot-trim-2
+      SEG: pilot-trim-2-recover-3
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-pilot-trim-2-recover-2
+          path: flusim/benchmark
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B study13.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  pilot-trim-2-recover-4:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: pilot-trim-2-recover-3
+    if: needs.pilot-trim-2-recover-3.outputs.more == 'yes'
+    env:
+      RUN: full-pilot-trim-2
+      SEG: pilot-trim-2-recover-4
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-pilot-trim-2-recover-3
+          path: flusim/benchmark
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B study13.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  standard-selected-1-recover-1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      RUN: full-standard-selected-1
+      SEG: standard-selected-1-recover-1
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-standard-selected-1-s4
+          path: flusim/benchmark
+          github-token: ${{ github.token }}
+          run-id: 52895788014
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B study13.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  standard-selected-1-recover-2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: standard-selected-1-recover-1
+    if: needs.standard-selected-1-recover-1.outputs.more == 'yes'
+    env:
+      RUN: full-standard-selected-1
+      SEG: standard-selected-1-recover-2
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-standard-selected-1-recover-1
+          path: flusim/benchmark
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B study13.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  standard-trim-1-recover-1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      RUN: full-standard-trim-1
+      SEG: standard-trim-1-recover-1
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-standard-trim-1-s4
+          path: flusim/benchmark
+          github-token: ${{ github.token }}
+          run-id: 52895788014
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B study13.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  standard-trim-1-recover-2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: standard-trim-1-recover-1
+    if: needs.standard-trim-1-recover-1.outputs.more == 'yes'
+    env:
+      RUN: full-standard-trim-1
+      SEG: standard-trim-1-recover-2
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-standard-trim-1-recover-1
+          path: flusim/benchmark
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B study13.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  standard-trim-1-recover-3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: standard-trim-1-recover-2
+    if: needs.standard-trim-1-recover-2.outputs.more == 'yes'
+    env:
+      RUN: full-standard-trim-1
+      SEG: standard-trim-1-recover-3
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-standard-trim-1-recover-2
+          path: flusim/benchmark
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B study13.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  vp48-d4-recover-1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      RUN: vp-48-rotor-4
+      SEG: vp48-d4-recover-1
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Prepare finest propeller clock
+        run: python3 -B vp1304.py make --model rotor --grid 48 --dt 4
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase --until "$(python3 -c 'print(3/23)')"
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B vp1304.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  vp48-d4-recover-2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: vp48-d4-recover-1
+    if: needs.vp48-d4-recover-1.outputs.more == 'yes'
+    env:
+      RUN: vp-48-rotor-4
+      SEG: vp48-d4-recover-2
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-vp48-d4-recover-1
+          path: flusim/benchmark
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase --until "$(python3 -c 'print(6/23)')"
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B vp1304.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  vp48-d4-recover-3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: vp48-d4-recover-2
+    if: needs.vp48-d4-recover-2.outputs.more == 'yes'
+    env:
+      RUN: vp-48-rotor-4
+      SEG: vp48-d4-recover-3
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    outputs:
+      more: ${{ steps.checkpoint.outputs.more }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-vp48-d4-recover-2
+          path: flusim/benchmark
+      - name: Restore checkpoint
+        run: tar -xf next.tar && mv next.tar previous.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue OpenFOAM from checked state
+        run: |
+          python3 -B segment13.py begin sweepCase --until "$(python3 -c 'print(9/23)')"
+          bash docker13.sh
+      - name: Verify clocks and collect evidence
+        id: checkpoint
+        run: |
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          cat sweepCase/checkpoint13.json
+          if test -f next.tar; then
+            echo "more=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "more=no" >> "$GITHUB_OUTPUT"
+            python3 -B vp1304.py report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.checkpoint.outputs.more == 'yes'
+        with:
+          name: resume-${{ env.SEG }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - name: Observe progress
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-220; done
+          cat sweepCase/checkpoint13.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ env.SEG }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/controlDict
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
             flusim/benchmark/sweepCase/postProcessing/
