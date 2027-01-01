@@ -1,6 +1,7 @@
 source /usr/lib/openfoam/openfoam2606/etc/bashrc
 set -e
 if [[ "$RUN" == steady-* ]]; then exec bash flow15.sh; fi
+if [[ "$RUN" == startup-* ]]; then exec bash startup15.sh; fi
 if [[ "$RUN" != mesh-* && "$RUN" != vp-*-disk-* ]]; then command -v wmake; fi
 command -v pimpleFoam
 cd sweepCase

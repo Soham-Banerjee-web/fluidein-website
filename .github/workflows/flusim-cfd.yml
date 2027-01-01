@@ -1,24 +1,15 @@
-name: Flusim multi-flow steady AUV benchmark
+name: Flusim public AUV fine-grid startup diagnostics
 on:
   push:
     branches: [flusim/cfd-validation-09]
 permissions:
   contents: read
-  actions: read
 jobs:
-  steady:
+  mesh:
     runs-on: ubuntu-24.04
-    timeout-minutes: 355
-    strategy:
-      fail-fast: false
-      max-parallel: 5
-      matrix:
-        flow: [tow-10, tow-15, tow-20, oblique-trim, oblique-controls]
-        grid: [standard, fine, finer]
+    timeout-minutes: 100
     env:
-      FLOW: ${{ matrix.flow }}
-      GRID: ${{ matrix.grid }}
-      RUN: steady-${{ matrix.flow }}-${{ matrix.grid }}
+      RUN: mesh-startup
     defaults:
       run:
         working-directory: flusim/benchmark
@@ -27,23 +18,63 @@ jobs:
         with:
           sparse-checkout: flusim/benchmark
           persist-credentials: false
-      - name: Prepare public geometry
-        run: python3 -B flow15.py make
-      - name: Full steady 3D OpenFOAM
-        run: bash docker13.sh
-      - name: Record numerical results and wall checks
-        if: always()
-        run: |
-          for f in sweepCase/log.*; do echo "$f"; tail -20 "$f" | cut -c1-200; done
-          if test -f sweepCase/condition.json; then python3 -B flow15.py report; fi
+      - name: Prepare original public benchmark mesh
+        run: cp startup15-dict.json recheck13.json && python3 -B recheck13.py make 100-finer-selected
+      - name: Mesh and check
+        run: bash docker13.sh && python3 -B startup15.py check
+      - name: Archive validated common mesh
+        run: tar -cf common-start.tar sweepCase
+      - uses: actions/upload-artifact@v4
+        with:
+          name: common-start
+          path: flusim/benchmark/common-start.tar
+          compression-level: 1
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: steady-${{ matrix.flow }}-${{ matrix.grid }}
+          name: startup-mesh-evidence
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+  startup:
+    needs: mesh
+    runs-on: ubuntu-24.04
+    timeout-minutes: 290
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, initial-half, courant-half, both-half]
+    env:
+      RUN: startup-${{ matrix.variant }}
+      VARIANT: ${{ matrix.variant }}
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: common-start
+          path: flusim/benchmark
+      - name: Set one of four independent clock configurations
+        run: tar -xf common-start.tar && python3 -B startup15.py configure
+      - name: Run fine-grid transient startup
+        run: bash docker13.sh
+      - name: Report observed startup
+        if: always()
+        run: |
+          if test -f sweepCase/log.pimpleFoam; then tail -30 sweepCase/log.pimpleFoam; python3 -B startup15.py report; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: startup-${{ matrix.variant }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
             flusim/benchmark/sweepCase/log.*
             flusim/benchmark/sweepCase/postProcessing/
-            flusim/benchmark/sweepCase/system/
-            flusim/benchmark/sweepCase/constant/polyMesh/boundary
+            flusim/benchmark/sweepCase/system/controlDict
