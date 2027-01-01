@@ -1,80 +1,20 @@
-name: Flusim public AUV fine-grid startup diagnostics
+name: Flusim public benchmark analysis checks
 on:
   push:
     branches: [flusim/cfd-validation-09]
 permissions:
   contents: read
 jobs:
-  mesh:
+  compare-tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
-    env:
-      RUN: mesh-startup
-    defaults:
-      run:
-        working-directory: flusim/benchmark
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: flusim/benchmark
           persist-credentials: false
-      - name: Prepare original public benchmark mesh
-        run: cp startup15-dict.json recheck13.json && python3 -B recheck13.py make 100-finer-selected
-      - name: Mesh and check
-        run: bash docker13.sh && python3 -B startup15.py check
-      - name: Archive validated common mesh
-        run: tar -cf common-start.tar sweepCase
-      - uses: actions/upload-artifact@v4
-        with:
-          name: common-start
-          path: flusim/benchmark/common-start.tar
-          compression-level: 1
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: startup-mesh-evidence
-          path: |
-            flusim/benchmark/sweepCase/*.json
-            flusim/benchmark/sweepCase/log.*
-  startup:
-    needs: mesh
-    runs-on: ubuntu-24.04
-    timeout-minutes: 290
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [base, initial-half, courant-half, both-half]
-    env:
-      RUN: startup-${{ matrix.variant }}
-      VARIANT: ${{ matrix.variant }}
-    defaults:
-      run:
+      - name: Validate benchmark scripts and rejection tests
         working-directory: flusim/benchmark
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: flusim/benchmark
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: common-start
-          path: flusim/benchmark
-      - name: Set one of four independent clock configurations
-        run: tar -xf common-start.tar && python3 -B startup15.py configure
-      - name: Run fine-grid transient startup
-        run: bash docker13.sh
-      - name: Report observed startup
-        if: always()
         run: |
-          if test -f sweepCase/log.pimpleFoam; then tail -30 sweepCase/log.pimpleFoam; python3 -B startup15.py report; fi
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: startup-${{ matrix.variant }}
-          retention-days: 7
-          path: |
-            flusim/benchmark/sweepCase/*.json
-            flusim/benchmark/sweepCase/log.*
-            flusim/benchmark/sweepCase/postProcessing/
-            flusim/benchmark/sweepCase/system/controlDict
+          python3 -m py_compile flow15.py startup15.py segment13.py compare_flow15.py
+          python3 -B test_compare_flow15.py
