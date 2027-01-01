@@ -7,9 +7,17 @@ docker run --rm -e RUN -e FLOW --entrypoint /bin/bash -e HOSTID="$(id -u)" -v "$
   ls /etc/apt/sources.list.d
   export DEBIAN_FRONTEND=noninteractive
   if [[ "$RUN" != mesh-* && "$RUN" != vp-*-disk-* && "$RUN" != steady-* ]] && [ ! -x /usr/lib/openfoam/openfoam2606/wmake/wmake ]; then
-    apt-get update
-    apt-cache search openfoam2606
-    apt-get install -y --no-install-recommends openfoam2606-dev build-essential
+    ready=0
+    for delay in 0 30 90 180 300; do
+      sleep "$delay"
+      if apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update &&
+         apt-get -o Acquire::Retries=3 install -y --no-install-recommends openfoam2606-dev build-essential; then
+        ready=1
+        break
+      fi
+      echo "Dependency mirror not ready; will retry without disabling package checks"
+    done
+    test "$ready" = 1
   fi
   if ! id -nu "$HOSTID"; then useradd -m -u "$HOSTID" runner13; fi
   exec runuser -u "$(id -nu "$HOSTID")" -- bash run13.sh

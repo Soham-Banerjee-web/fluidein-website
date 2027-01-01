@@ -11,7 +11,8 @@ for label,v in [('tow-10',1.),('tow-15',1.5),('tow-20',2.)]:
 FLOWS['oblique-trim']=dict(FLOWS['tow-15'],alphaDeg=2,betaDeg=2,rpm=800)
 FLOWS['oblique-controls']=dict(FLOWS['oblique-trim'],rudderDeg=4,elevatorDeg=3,aileronDeg=2)
 
-def prepare(case,name,grid):
+def prepare(case,name,grid,profile="original"):
+    if profile not in ("original","compact","compact-thin"):raise ValueError("Unknown retry profile")
     row=FLOWS[name]
     archive=Path('multipart.zip')
     sha=hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -20,7 +21,8 @@ def prepare(case,name,grid):
     case.mkdir()
     m=sweep.prepare(case,job,study,blobs,geom,row,grid,STEPS)
     if m['hinges']:gap_refine.apply(case,m,4)
-    plan=wall13.apply(case,m,job,row,target_yplus=1.45,layers=10,growth=1.28)
+    target,growth={"original":(1.45,1.28),"compact":(1.1,1.20),"compact-thin":(.85,1.18)}[profile]
+    plan=wall13.apply(case,m,job,row,target_yplus=target,layers=10,growth=growth)
     mesh=m['mesh']
     f=case/'system/snappyHexMeshDict'
     s=f.read_text()
@@ -47,15 +49,26 @@ def prepare(case,name,grid):
     cap={'standard':3200000,'fine':5000000,'finer':5900000}[grid]
     for key in ('maxGlobalCells','maxLocalCells'):
         s=tr.replace(s,f'{key} {mesh["cellLimit"]};',f'{key} {cap};')
-    mesh.update(cellLimit=cap,layerVariant='edge-fin',extraFinLevels=1)
+    if profile!="original":
+        s=tr.replace(s,'nLayerIter 80;', 'nLayerIter 120;')
+        s=tr.replace(s,'nRelaxIter 8;', 'nRelaxIter 12;')
+        s=tr.replace(s,'nSmoothThickness 3;', 'nSmoothThickness 6;')
+    mesh.update(cellLimit=cap,layerVariant='edge-fin',extraFinLevels=1,retryProfile=profile)
     f.write_text(s)
     f=case/'system/fvSchemes'
     f.write_text(tr.replace(f.read_text(),'div(phi,U) bounded Gauss linearUpwind grad(U);','div(phi,U) bounded Gauss upwind;'))
+    if profile!="original":
+        f=case/'system/fvSolution'
+        s=f.read_text()
+        for a,b in [('consistent yes;','consistent no;'),('p 0.3;','p 0.15;'),
+                    ('U 0.7; k 0.6; omega 0.6;', 'U 0.30; k 0.25; omega 0.25;')]:
+            s=tr.replace(s,a,b)
+        f.write_text(s)
     f=case/'system/controlDict'
     f.write_text(tr.replace(f.read_text(),'type yPlus;', 'type yPlus;\n        writeFields false;'))
     (case/'system/decomposeParDict').write_text('FoamFile { version 2.0; format ascii; class dictionary; object decomposeParDict; } numberOfSubdomains 4; method scotch;\n')
     m.update(stage='steady',grid=grid,pose=name,divisor=1,condition=row,archiveSha256=sha,
-             benchmark='public-survey-2027-01',steps=STEPS)
+             benchmark='public-survey-2027-01',steps=STEPS,retryProfile=profile)
     sweep.save(case/'condition.json',m);sweep.save(case/'job.json',job)
     print('Prepared',name,grid,row,mesh['patchTargets'])
 
@@ -63,7 +76,8 @@ def report(case):
     m=json.loads((case/'condition.json').read_text())
     job=json.loads((case/'job.json').read_text())
     q=dict(schema='flusim.benchmark.steady.v1',flow=m['pose'],grid=m['grid'],condition=m['condition'],
-           archiveSha256=m['archiveSha256'],experimentalValidation=False,passed=False,issues=[],
+           archiveSha256=m['archiveSha256'],experimentalValidation=False,passed=False,issues=[],retryProfile=m.get('retryProfile','original'),
+           commit=os.getenv('GITHUB_SHA'),runId=os.getenv('GITHUB_RUN_ID'),
            numerics='steady k-omega SST, bounded upwind, fixed geometry and prescribed disk if powered')
     try:
         mesh=study13.mesh_read(case,m);q.update(mesh=mesh,cells=mesh['cells'])
@@ -81,5 +95,14 @@ def report(case):
     return q
 
 if __name__=='__main__':
-    if sys.argv[1]=='make':prepare(CASE,os.environ['FLOW'],os.environ['GRID'])
-    else:report(CASE)
+    if sys.argv[1]=='make':prepare(CASE,os.environ['FLOW'],os.environ['GRID'],os.getenv('RETRY_PROFILE','original'))
+    elif sys.argv[1]=='mesh-gate':
+        m=json.loads((CASE/'condition.json').read_text())
+        mesh=study13.mesh_read(CASE,m)
+        print('PRE_SOLVE_MESH',mesh['cells'],mesh['layerPassed'],mesh.get('layerFailure'),mesh['lastLayerRows'])
+        if not mesh['layerPassed']:raise SystemExit(2)
+    elif sys.argv[1]=='report':
+        q=report(CASE)
+        if os.getenv('STRICT_RETRY')=='1' and not q['passed']:raise SystemExit(2)
+    else:raise SystemExit('Unknown action')
+

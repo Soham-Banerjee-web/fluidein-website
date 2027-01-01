@@ -1,20 +1,147 @@
-name: Flusim public benchmark analysis checks
+name: Flusim failed-case recovery and strict numerical checks
 on:
   push:
     branches: [flusim/cfd-validation-09]
 permissions:
   contents: read
+  actions: read
 jobs:
-  compare-tests:
+  checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: flusim/benchmark
     steps:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: flusim/benchmark
           persist-credentials: false
-      - name: Validate benchmark scripts and rejection tests
-        working-directory: flusim/benchmark
-        run: |
-          python3 -m py_compile flow15.py startup15.py segment13.py compare_flow15.py
+      - run: |
+          python3 -m py_compile flow15.py startup15.py compare_flow15.py
+          bash -n flow15.sh docker13.sh
           python3 -B test_compare_flow15.py
+          FLOW=tow-15 GRID=standard RETRY_PROFILE=compact python3 -B flow15.py make
+          rm -rf sweepCase
+          FLOW=oblique-controls GRID=finer RETRY_PROFILE=compact-thin python3 -B flow15.py make
+  steady-retry:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - flow: tow-15
+            grid: fine
+          - flow: tow-20
+            grid: fine
+          - flow: tow-20
+            grid: standard
+          - flow: tow-15
+            grid: standard
+          - flow: tow-15
+            grid: finer
+          - flow: tow-10
+            grid: standard
+          - flow: oblique-trim
+            grid: standard
+    env:
+      FLOW: ${{ matrix.flow }}
+      GRID: ${{ matrix.grid }}
+      STRICT_RETRY: '1'
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Try revised prism stacks before CFD
+        run: |
+          set -eo pipefail
+          mkdir -p rejected-mesh
+          for profile in compact compact-thin; do
+            RETRY_PROFILE="$profile" python3 -B flow15.py make
+            if RUN="steady-mesh-$FLOW-$GRID" bash docker13.sh && python3 -B flow15.py mesh-gate; then
+              echo "Qualified mesh: $profile"
+              touch mesh-qualified
+              break
+            fi
+            mkdir -p "rejected-mesh/$profile"
+            cp sweepCase/*.json "rejected-mesh/$profile/" || true
+            cp sweepCase/log.* "rejected-mesh/$profile/" || true
+            rm -rf sweepCase
+          done
+          test -f mesh-qualified
+      - name: Run conservative SIMPLE solver
+        run: RUN="steady-solve-$FLOW-$GRID" bash docker13.sh
+      - name: Check complete run without lowering acceptance thresholds
+        if: always()
+        run: |
+          for f in sweepCase/log.*; do if test -f "$f"; then echo "$f"; tail -80 "$f" | cut -c1-220; fi; done
+          test -f mesh-qualified
+          python3 -B flow15.py report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retry-steady-${{ matrix.flow }}-${{ matrix.grid }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/rejected-mesh/
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/postProcessing/
+            flusim/benchmark/sweepCase/system/
+            flusim/benchmark/sweepCase/constant/polyMesh/boundary
+  startup-retry:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 290
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [initial-half, courant-half]
+    env:
+      RUN: startup-${{ matrix.variant }}
+      VARIANT: ${{ matrix.variant }}
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: common-start
+          path: flusim/benchmark
+          github-token: ${{ github.token }}
+          run-id: 53175060728
+      - name: Reuse identical qualified mesh and clock setup
+        run: |
+          tar -xf common-start.tar
+          python3 -B startup15.py configure
+          python3 -c 'import json; q=json.load(open("sweepCase/startup15.json")); assert q["meshSha256"]=="adf5f03b025e99ea627c51aae702ea275804e054bffa370959a6a754f9d63a08" and q["cells"]==4530208'
+      - name: Run transient startup with package mirror retries
+        run: bash docker13.sh
+      - name: Report observed startup
+        if: always()
+        run: |
+          test -f sweepCase/log.pimpleFoam
+          tail -60 sweepCase/log.pimpleFoam
+          python3 -B startup15.py report
+          python3 -c 'import json; assert json.load(open("sweepCase/point.json"))["complete"]'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retry-startup-${{ matrix.variant }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/postProcessing/
+            flusim/benchmark/sweepCase/system/controlDict
