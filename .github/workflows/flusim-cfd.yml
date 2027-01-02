@@ -58,7 +58,7 @@ jobs:
           python3 -c 'import numpy' || python3 -m pip install --user --break-system-packages numpy==2.2.6
           python3 -B adaptive17.py make aligned-double
           python3 -B fixed26.py sweepCase "$TOPOLOGY" "$PANELS" "$SHAPE"
-          RUN=steady17-import20-structured24-verified29 bash docker13.sh
+          RUN=steady17-import20-structured24 bash docker13.sh
           python3 -B conforming20.py patch sweepCase
       - name: Native mesh safety and numerical calibration
         run: |
@@ -192,7 +192,7 @@ jobs:
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
           python3 -B adaptive17.py make aligned-double
           python3 -B component29.py build sweepCase "$KIND" "$PANELS"
-          RUN=steady17-import20-structured24 bash docker13.sh
+          RUN=steady17-import20-structured24-verified29 bash docker13.sh
           python3 -B component29.py patch sweepCase "$KIND" "$PANELS"
           rc=0
           RUN=steady17-check24-structured bash docker13.sh || rc=$?
