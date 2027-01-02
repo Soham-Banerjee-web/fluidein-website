@@ -67,11 +67,14 @@ def locate(verts,targets):
 
 def assess(blocks):
     x,f,_=blocks['hull'];p=x.reshape(-1,3)
-    points={};sizes={};cells={};nr=x.shape[1]-1
+    from bridge33 import centre
+    points={};sizes={};cells={};offsets={};nr=x.shape[1]-1
     for name,(y,g,_) in blocks.items():
         if name=='hull':continue
-        z=y[g,-2:].reshape(len(g),8,3)
-        points[name]=z.mean(1);sizes[name]=np.ptp(z,axis=1)
+        z=np.concatenate([y[g,-2],y[g,-1]],axis=1)
+        points[name]=centre(z)
+        offsets[name]=float(np.linalg.norm(points[name]-z.mean(1),axis=1).max())
+        sizes[name]=np.ptp(z,axis=1)
         cells[name]=[]
     bounds={n:(a.min(0),a.max(0)) for n,a in points.items()}
     for h in hull33.slabs(x,f):
@@ -86,12 +89,12 @@ def assess(blocks):
         ids,err=locate(v,t);ok=ids>=0
         require(ok.any(),'No contained fringe centres for '+name)
         scale=np.linalg.norm(np.ptp(v[ids[ok]],axis=1),axis=1)/np.linalg.norm(sizes[name][ok],axis=1)
-        out[name]=dict(centres=len(t),contained=int(ok.sum()),missing=int((~ok).sum()),
+        out[name]=dict(maxVertexMeanOffsetM=offsets[name],centres=len(t),contained=int(ok.sum()),missing=int((~ok).sum()),
                        firstMissing=t[~ok][:8].tolist(),maxMapResidualM=float(err[ok].max()),
                        distinctBackgroundCells=int(len(np.unique(ids[ok]))),
                        minBackgroundLayer=int((h[ids[ok],0]%(nr+1)).min()),
                        bboxDiagonalRatioP05MedianP95=np.quantile(scale,[.05,.50,.95]).tolist())
     return dict(surfaces=out,complete=all(r['missing']==0 for r in out.values()),
-                scope='Pre-cut geometric candidates only. No donor weights, stencil, swept motion or conservation test.',
+                scope='Pre-cut geometric candidates at polyhedral volume centroids only. No donor weights, stencil, swept motion or conservation test.',
                 nativeStencilVerified=False)
 

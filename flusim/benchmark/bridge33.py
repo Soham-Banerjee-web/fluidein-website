@@ -32,6 +32,13 @@ def candidates(boxes,points):
                 result[ids]|=((lo[b]<=points[ids])&(points[ids]<=hi[b])).all(1)
     return result
 
+def next_ring(frontier,previous,neighbors,nr):
+    """Grow a face-adjacent ring, excluding the previous and current sets."""
+    layers=frontier%nr
+    radial=np.r_[frontier[layers>0]-1,frontier[layers<nr-1]+1]
+    across=(neighbors[frontier//nr]*nr+layers[:,None]).ravel()
+    return np.setdiff1d(np.r_[radial,across],np.r_[previous,frontier])
+
 def inspect(points,faces,meta,source):
     g=meta['regions']['hull'];nr=g['radialLayers'];n=g['cells']
     wall=faces['hull'][:,::-1]
@@ -72,13 +79,24 @@ def inspect(points,faces,meta,source):
         hits,err=locate(boxes,cc[ids])
         unmatched=int((hits<0).sum())
 
+        # A second exterior layer measures overlap margin. It is not a replacement
+        # for live donor checks and does not affect the primary coverage verdict.
+        outer=next_ring(ids,interior,neighbors,nr)
+        near=cc[outer]
+        require(((near>[-1.13,-.5,-.35])&(near<[-.05,.5,.46])).all(),'Ring outside fine test volume')
+        ids2,_=locate(boxes,near)
+        far_ids=outer[ids2<0]
+        cell_axis=np.r_[ids[ids%nr>0]-1,ids[ids%nr<nr-1]+1]
+        outside=dict(centres=len(outer),unmatched=int(len(far_ids)),
+                     radialNeighboursMissing=int(np.isin(far_ids,cell_axis).sum()),
+                     examples=cc[far_ids][:2].tolist())
         misses=~possible[inv]
         far=cc[ids[~possible]]
         require(not len(far) or np.all((far>[-1.13,-.5,-.35])&(far<[-.05,.5,.46])),'Centroid outside fine test volume')
         examples=[dict(interiorId=int(a),exteriorId=int(b),interiorCentre=cc[a].tolist(),exteriorCentre=cc[b].tolist())
                   for a,b in zip(first[misses][:3],second[misses][:3])]
         report[name]=dict(insideSTL=len(interior),crossingPairs=len(first),externalNeighbours=len(ids),
-            uncoveredPairs=int(misses.sum()),noPossibleDonor=int((~possible).sum()),unmatchedTrilinear=unmatched,unmatchedCentres=cc[ids[hits<0]][:10].tolist(),examples=examples)
+            uncoveredPairs=int(misses.sum()),noPossibleDonor=int((~possible).sum()),secondRing=outside,unmatchedTrilinear=unmatched,unmatchedCentres=cc[ids[hits<0]][:10].tolist(),examples=examples)
         print('BAND33',name,len(interior),len(first),int(misses.sum()),int((~possible).sum()),unmatched,flush=True)
     return dict(meshSha256=meta['meshSha256'],parts=report,boxCoverage=not any(x['noPossibleDonor'] for x in report.values()),
                 complete=not any(x['unmatchedTrilinear'] or x['noPossibleDonor'] for x in report.values()),

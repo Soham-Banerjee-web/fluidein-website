@@ -33,7 +33,7 @@ def stages(p,q):
     # Diagnostic time index 1 is used only to enable native debug writes.
     # All coordinates stay fixed. No transport equations are constructed.
     count=q['cells'];bg=q['regions']['hull'];n=bg['cells'];layers=bg['radialLayers']
-    stats={}
+    stats={};snapshots={}
     for tag in ('allCellTypes_patch','allCellTypes_hole','allStencil_hole','allCellTypes_walk','allCellTypes'):
         file=p/'1'/tag
         if not file.is_file():continue
@@ -43,8 +43,10 @@ def stages(p,q):
         v=np.fromstring(data[m.end():].split(b')',1)[0],sep=' ')
         require(int(m[1])==len(v)==count and np.isfinite(v).all(),'Truncated stage '+tag)
         a=v[:n].astype(np.int32).reshape(-1,layers)
+        snapshots[tag]=a
         def hist(w):return {str(int(x)):int(y) for x,y in zip(*np.unique(w,return_counts=True))}
         stats[tag]={'background':hist(a),'farField':hist(a[:,-1]),'hullWall':hist(a[:,0])}
+    if snapshots:np.savez_compressed(p/'native33.stages.npz',**snapshots)
     return stats
 
 def review(root):

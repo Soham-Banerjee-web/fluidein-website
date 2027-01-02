@@ -54,6 +54,20 @@ class Tests(unittest.TestCase):
         test=np.array([[.5,.4,.3],[1.3,1.3,1.3],[2.5,2.7,2.6]])
         self.assertEqual(bridge33.candidates(boxes,test).tolist(),[True,False,True])
 
+    def test_frustum_volume_centroid(self):
+        v=donor33.UNIT.astype(float)
+        v[:,:2]-=.5
+        v[4:,:2]*=2.
+        # Area (1+z)^2 integrated over [0,1] places the centroid at 17/28.
+        self.assertAlmostEqual(float(v.mean(0)[2]),.5)
+        np.testing.assert_allclose(bridge33.centre(v[None]),[[0.,0.,17./28.]],atol=1e-13)
+
+    def test_second_ring_has_no_wraparound(self):
+        adj=np.array([[1,2,3,4],[0,2,3,4],[0,1,3,4],[0,1,2,4],[0,1,2,3]])
+        # A radial neighbour must not jump across the end of a column.
+        out=bridge33.next_ring(np.array([3,8]),np.array([4,7]),adj,3)
+        self.assertEqual(out.tolist(),[0,2,5,6,9,11,12,14])
+
     def test_shell_column_pairing(self):
         v,f=hull33.ring_grid(2,3)
         x=np.stack([v,v*2,v*3],axis=1)
@@ -113,6 +127,21 @@ class Tests(unittest.TestCase):
         q['cases']=rows[:-1]
         with self.assertRaises(ValueError):review33.channel(q,'0550')
 
+    def test_static_trace_fields(self):
+        import pairs33
+        with TemporaryDirectory() as d:
+            p=Path(d)
+            (p/'1').mkdir()
+            field=p/'1/allCellTypes_hole'
+            field.write_text('internalField nonuniform List<scalar> 5\n(\n0\n2\n1\n0\n2\n);')
+            q={'cells':5,'regions':{'hull':{'cells':4,'radialLayers':2}}}
+            record=pairs33.stages(p,q)
+            self.assertEqual(record['allCellTypes_hole']['farField'],{'2':1,'0':1})
+            with np.load(p/'native33.stages.npz') as z:
+                np.testing.assert_array_equal(z['allCellTypes_hole'],[[0,2],[1,0]])
+            field.write_text('internalField nonuniform List<scalar> 5\n(\n0\n);')
+            with self.assertRaises(ValueError):pairs33.stages(p,q)
+
     def test_native_weights_and_holes(self):
         import hashlib,stencil33
         with TemporaryDirectory() as d:
@@ -132,7 +161,7 @@ class Tests(unittest.TestCase):
             p=root/'native33.donors';p.write_text(good)
             stencil33.probe(root)
             for damaged in (good.replace('3 12 1','3 12 0.8'),good.replace('19 1 1','19 4 1'),
-                            good.replace('5 15 1','5 19 1'),good.replace('39 6 1','39 6 nan'),
+                            good.replace('5 15 1','5 19 1'),good.replace('3 12 1','3 2 0.4 19 0.6'),good.replace('39 6 1','39 6 nan'),
                             good.replace('3 12 1','3 12 -0.3 13 1.3'),good[7:]):
                 p.write_text(damaged)
                 with self.assertRaises(ValueError):stencil33.probe(root)

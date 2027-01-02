@@ -1,0 +1,2180 @@
+{
+  "preflight": {
+    "diagnosticPreflightPassed": true,
+    "eligibleWallTrials": [
+      [
+        "spalding",
+        30.0
+      ],
+      [
+        "spalding",
+        50.0
+      ]
+    ],
+    "controls": [
+      {
+        "surface": "elevator",
+        "sha": "43516a664a2af4e7594b54be69b26536ca0200571d5d5240a98a07c7abb4e3fb",
+        "clock": {
+          "minDt": 4.77611940299e-05,
+          "maxDt": 7.407954110000021e-05,
+          "reportedPeakCo": 0.53823589772874,
+          "predictedPeakCoAfterStartup": 0.5389356926958162,
+          "steps": 44
+        },
+        "maxContinuity": 2.9166707302982e-09
+      },
+      {
+        "surface": "aileron_port",
+        "sha": "43516a664a2af4e7594b54be69b26536ca0200571d5d5240a98a07c7abb4e3fb",
+        "clock": {
+          "minDt": 4.63768115942e-05,
+          "maxDt": 5.257499063799999e-05,
+          "reportedPeakCo": 0.5490098320216,
+          "predictedPeakCoAfterStartup": 0.5490098319059388,
+          "steps": 66
+        },
+        "maxContinuity": 5.3210957061617e-10
+      },
+      {
+        "surface": "aileron_starboard",
+        "sha": "43516a664a2af4e7594b54be69b26536ca0200571d5d5240a98a07c7abb4e3fb",
+        "clock": {
+          "minDt": 4.63768115942e-05,
+          "maxDt": 5.257499063799999e-05,
+          "reportedPeakCo": 0.54901151420554,
+          "predictedPeakCoAfterStartup": 0.5490115140898784,
+          "steps": 66
+        },
+        "maxContinuity": 3.3580271917474e-10
+      }
+    ],
+    "grids": [
+      {
+        "cells": 1754592,
+        "sha": "43516a664a2af4e7594b54be69b26536ca0200571d5d5240a98a07c7abb4e3fb",
+        "digest": "ea9b52d923cf90e95328500a8c4f0219861cc699b78ee3bda8eed530cff663e4",
+        "design": "standard"
+      },
+      {
+        "cells": 4082400,
+        "sha": "43516a664a2af4e7594b54be69b26536ca0200571d5d5240a98a07c7abb4e3fb",
+        "digest": "f80885f518e3431621626a1fbda80b125f9b373ef088a803390a23c493326d1e",
+        "design": "dense"
+      }
+    ],
+    "fullSolverReleased": false,
+    "scope": "Preflight only. Native assembled stencils, production mesh, vehicle y+ and flow convergence remain independent requirements."
+  },
+  "standard": {
+    "design": "standard",
+    "archiveSha256": "43516a664a2af4e7594b54be69b26536ca0200571d5d5240a98a07c7abb4e3fb",
+    "condition": {
+      "speed": 1.5,
+      "alphaDeg": 0,
+      "betaDeg": 0,
+      "rudderDeg": 0,
+      "elevatorDeg": 0,
+      "aileronDeg": 0,
+      "rpm": 0
+    },
+    "regions": {
+      "hull": {
+        "wallFaces": 23136,
+        "radialLayers": 72,
+        "cells": 1665792,
+        "volumeChangeFraction": 0.0007844067622755357,
+        "firstNormalMm": [
+          0.9800560700807526,
+          1.0271551372353063,
+          1.0674232511293222,
+          1.0937421037458885,
+          1.1510202075865772
+        ],
+        "estimatedYPlus": [
+          27.409822141207492,
+          28.72707029989369,
+          29.853273048381258,
+          30.58934835182925,
+          32.19127979921014
+        ]
+      },
+      "part_rudder": {
+        "cells": 34560,
+        "radialLayers": 10,
+        "wallFaces": 3456,
+        "minRadialClearanceM": 0.010190539441324975,
+        "firstNormalMm": [
+          0.4910508082158337,
+          1.3529503984405835,
+          1.9927786497169744,
+          2.0364672905739867,
+          2.0593830004775096
+        ],
+        "estimatedYPlus": [
+          13.733515587922614,
+          37.83878384027215,
+          55.733248354900034,
+          56.955115054203404,
+          57.59601260269093
+        ]
+      },
+      "part_elevator": {
+        "cells": 15360,
+        "radialLayers": 10,
+        "wallFaces": 1536,
+        "minRadialClearanceM": 0.04105782816111736,
+        "firstNormalMm": [
+          0.3410637006639711,
+          0.8680931814696509,
+          1.6636446145449273,
+          1.9355739805159997,
+          2.4464671653222627
+        ],
+        "estimatedYPlus": [
+          9.538735241190029,
+          24.278488172740502,
+          46.528157299303174,
+          54.13337069859805,
+          68.42183005943942
+        ]
+      },
+      "part_aileron_port": {
+        "cells": 19440,
+        "radialLayers": 10,
+        "wallFaces": 1944,
+        "minRadialClearanceM": 0.008745610133553183,
+        "firstNormalMm": [
+          0.555003022700249,
+          0.8620566578824505,
+          1.0422396472171545,
+          1.0938853638099053,
+          1.1138743845265873
+        ],
+        "estimatedYPlus": [
+          15.522105932972714,
+          24.10966105873392,
+          29.148947933543432,
+          30.593354992872058,
+          31.152400050953297
+        ]
+      },
+      "part_aileron_starboard": {
+        "cells": 19440,
+        "radialLayers": 10,
+        "wallFaces": 1944,
+        "minRadialClearanceM": 0.008745618081120399,
+        "firstNormalMm": [
+          0.555001981169455,
+          0.8620565263671591,
+          1.0422394915844757,
+          1.093885363809913,
+          1.1138743721707298
+        ],
+        "estimatedYPlus": [
+          15.522076803849705,
+          24.109657380566052,
+          29.148943580869968,
+          30.59335499287227,
+          31.15239970538954
+        ]
+      }
+    },
+    "cellLimit": 4800000,
+    "scope": "Neutral geometry. Overlapping mesh connectivity, actual y+ and physical performance unverified.",
+    "solverQualified": false,
+    "overlap": {
+      "surfaces": {
+        "part_rudder": {
+          "centres": 3456,
+          "contained": 3456,
+          "missing": 0,
+          "firstMissing": [],
+          "maxMapResidualM": 4.440892098500626e-16,
+          "distinctBackgroundCells": 1189,
+          "minBackgroundLayer": 3,
+          "bboxDiagonalRatioP05MedianP95": [
+            1.0265237313221958,
+            2.563435682967896,
+            6.364832162977023
+          ]
+        },
+        "part_elevator": {
+          "centres": 1536,
+          "contained": 1536,
+          "missing": 0,
+          "firstMissing": [],
+          "maxMapResidualM": 4.440892098500626e-16,
+          "distinctBackgroundCells": 622,
+          "minBackgroundLayer": 10,
+          "bboxDiagonalRatioP05MedianP95": [
+            0.4936559765506802,
+            1.305727344407386,
+            8.887341651319499
+          ]
+        },
+        "part_aileron_port": {
+          "centres": 1944,
+          "contained": 1944,
+          "missing": 0,
+          "firstMissing": [],
+          "maxMapResidualM": 2.220446049250313e-16,
+          "distinctBackgroundCells": 712,
+          "minBackgroundLayer": 5,
+          "bboxDiagonalRatioP05MedianP95": [
+            1.0632492105719338,
+            1.8971191316481817,
+            5.617145973130747
+          ]
+        },
+        "part_aileron_starboard": {
+          "centres": 1944,
+          "contained": 1944,
+          "missing": 0,
+          "firstMissing": [],
+          "maxMapResidualM": 2.220446049250313e-16,
+          "distinctBackgroundCells": 712,
+          "minBackgroundLayer": 5,
+          "bboxDiagonalRatioP05MedianP95": [
+            1.0632494597800741,
+            1.897118998170269,
+            5.617133787613675
+          ]
+        }
+      },
+      "complete": true,
+      "scope": "Pre-cut geometric candidates only. No donor weights, stencil, swept motion or conservation test.",
+      "nativeStencilVerified": false
+    },
+    "points": 1786842,
+    "cells": 1754592,
+    "internalFaces": 5231760,
+    "faces": 5295792,
+    "ranges": {
+      "hull": [
+        0,
+        1665792
+      ],
+      "part_rudder": [
+        1665792,
+        1700352
+      ],
+      "part_elevator": [
+        1700352,
+        1715712
+      ],
+      "part_aileron_port": [
+        1715712,
+        1735152
+      ],
+      "part_aileron_starboard": [
+        1735152,
+        1754592
+      ]
+    },
+    "meshSha256": "ea9b52d923cf90e95328500a8c4f0219861cc699b78ee3bda8eed530cff663e4",
+    "faceWarnings": {
+      "concave": 0,
+      "warped": 0
+    },
+    "quality": {
+      "maxNonOrtho": 63.8702,
+      "maxSkew": 2.83653,
+      "minDet": 0.00117036,
+      "minWeight": 0.0527937,
+      "minRatio": 0.0477801
+    },
+    "nativeMeshOK": true
+  },
+  "dense": {
+    "design": "dense",
+    "archiveSha256": "43516a664a2af4e7594b54be69b26536ca0200571d5d5240a98a07c7abb4e3fb",
+    "condition": {
+      "speed": 1.5,
+      "alphaDeg": 0,
+      "betaDeg": 0,
+      "rudderDeg": 0,
+      "elevatorDeg": 0,
+      "aileronDeg": 0,
+      "rpm": 0
+    },
+    "regions": {
+      "hull": {
+        "wallFaces": 41600,
+        "radialLayers": 96,
+        "cells": 3993600,
+        "volumeChangeFraction": 0.00043224769700822563,
+        "firstNormalMm": [
+          0.9793612484345494,
+          1.0247394889783241,
+          1.0676827986873214,
+          1.0948776861992597,
+          1.156429025253414
+        ],
+        "estimatedYPlus": [
+          27.39038964308448,
+          28.659510400923686,
+          29.860531972252172,
+          30.621107874599222,
+          32.34255148127829
+        ]
+      },
+      "part_rudder": {
+        "cells": 34560,
+        "radialLayers": 10,
+        "wallFaces": 3456,
+        "minRadialClearanceM": 0.010190539441324975,
+        "firstNormalMm": [
+          0.4956333069819814,
+          1.3529503984405835,
+          1.9927786497169744,
+          2.0364672905739867,
+          2.059115971272783
+        ],
+        "estimatedYPlus": [
+          13.861677108448742,
+          37.83878384027215,
+          55.733248354900034,
+          56.955115054203404,
+          57.58854443507122
+        ]
+      },
+      "part_elevator": {
+        "cells": 15360,
+        "radialLayers": 10,
+        "wallFaces": 1536,
+        "minRadialClearanceM": 0.04105782816111736,
+        "firstNormalMm": [
+          0.3408130178394856,
+          0.8686423985468414,
+          1.6634714167797704,
+          1.9356301695724518,
+          2.4451210379761346
+        ],
+        "estimatedYPlus": [
+          9.531724242694365,
+          24.293848459628446,
+          46.52331337242681,
+          54.13494217199702,
+          68.38418210003871
+        ]
+      },
+      "part_aileron_port": {
+        "cells": 19440,
+        "radialLayers": 10,
+        "wallFaces": 1944,
+        "minRadialClearanceM": 0.008745610133553183,
+        "firstNormalMm": [
+          0.555003022700249,
+          0.8620566578824654,
+          1.0422396472171545,
+          1.0938853638099053,
+          1.1138743845265873
+        ],
+        "estimatedYPlus": [
+          15.522105932972714,
+          24.109661058734343,
+          29.148947933543432,
+          30.593354992872058,
+          31.152400050953297
+        ]
+      },
+      "part_aileron_starboard": {
+        "cells": 19440,
+        "radialLayers": 10,
+        "wallFaces": 1944,
+        "minRadialClearanceM": 0.008745618081120399,
+        "firstNormalMm": [
+          0.555001981169455,
+          0.8620565263671579,
+          1.0422394915844753,
+          1.0938853638099137,
+          1.1138743721707298
+        ],
+        "estimatedYPlus": [
+          15.522076803849705,
+          24.10965738056602,
+          29.148943580869958,
+          30.59335499287229,
+          31.15239970538954
+        ]
+      }
+    },
+    "cellLimit": 4800000,
+    "scope": "Neutral geometry. Overlapping mesh connectivity, actual y+ and physical performance unverified.",
+    "solverQualified": false,
+    "overlap": {
+      "surfaces": {
+        "part_rudder": {
+          "centres": 3456,
+          "contained": 3456,
+          "missing": 0,
+          "firstMissing": [],
+          "maxMapResidualM": 4.440892098500626e-16,
+          "distinctBackgroundCells": 1615,
+          "minBackgroundLayer": 3,
+          "bboxDiagonalRatioP05MedianP95": [
+            0.7933769302625999,
+            1.907561486772078,
+            4.770368396415244
+          ]
+        },
+        "part_elevator": {
+          "centres": 1536,
+          "contained": 1536,
+          "missing": 0,
+          "firstMissing": [],
+          "maxMapResidualM": 4.440892098500626e-16,
+          "distinctBackgroundCells": 753,
+          "minBackgroundLayer": 11,
+          "bboxDiagonalRatioP05MedianP95": [
+            0.3745347069539686,
+            0.9591226558325405,
+            6.465579570186044
+          ]
+        },
+        "part_aileron_port": {
+          "centres": 1944,
+          "contained": 1944,
+          "missing": 0,
+          "firstMissing": [],
+          "maxMapResidualM": 1.6653345369377348e-16,
+          "distinctBackgroundCells": 947,
+          "minBackgroundLayer": 5,
+          "bboxDiagonalRatioP05MedianP95": [
+            0.8226041263430421,
+            1.4363888926049793,
+            4.260222910198358
+          ]
+        },
+        "part_aileron_starboard": {
+          "centres": 1944,
+          "contained": 1944,
+          "missing": 0,
+          "firstMissing": [],
+          "maxMapResidualM": 1.6653345369377348e-16,
+          "distinctBackgroundCells": 947,
+          "minBackgroundLayer": 5,
+          "bboxDiagonalRatioP05MedianP95": [
+            0.8226040155434089,
+            1.436388073927048,
+            4.260220190684338
+          ]
+        }
+      },
+      "complete": true,
+      "scope": "Pre-cut geometric candidates only. No donor weights, stencil, swept motion or conservation test.",
+      "nativeStencilVerified": false
+    },
+    "points": 4133162,
+    "cells": 4082400,
+    "internalFaces": 12196720,
+    "faces": 12297680,
+    "ranges": {
+      "hull": [
+        0,
+        3993600
+      ],
+      "part_rudder": [
+        3993600,
+        4028160
+      ],
+      "part_elevator": [
+        4028160,
+        4043520
+      ],
+      "part_aileron_port": [
+        4043520,
+        4062960
+      ],
+      "part_aileron_starboard": [
+        4062960,
+        4082400
+      ]
+    },
+    "meshSha256": "f80885f518e3431621626a1fbda80b125f9b373ef088a803390a23c493326d1e",
+    "faceWarnings": {
+      "concave": 0,
+      "warped": 0
+    },
+    "quality": {
+      "maxNonOrtho": 64.5013,
+      "maxSkew": 2.83286,
+      "minDet": 0.00116479,
+      "minWeight": 0.0527937,
+      "minRatio": 0.0477801
+    },
+    "nativeMeshOK": true
+  },
+  "runIds": {
+    "channels": 53280141865,
+    "isolatedControls": 53279753923,
+    "gridsAndReview": 53282148322,
+    "gmsh": 53282395084,
+    "representations": 53283025332,
+    "controlGridComparison": 53283480614,
+    "focusedComparison": 53284026760,
+    "isolatedPairs": 53284752321
+  },
+  "channels": {
+    "0550": {
+      "referenceSha256": "66ba256da33ac7401013d4c25d91d27bfecba4760c8a7cb43096c58572910e21",
+      "cases": [
+        {
+          "targetYPlus": 30.0,
+          "mode": "log",
+          "iterations": 9000,
+          "frictionError": 0.10385957168657267,
+          "velocityProfileNRMSE": 0.021151156811767588,
+          "pressureGradientDrift": 0.00015269920171021405,
+          "passed": false,
+          "nativeYPlus": [
+            27.692598892092178,
+            27.69259915950713,
+            27.692599029628603
+          ],
+          "measuredYPlus": 28.399408188941056,
+          "relativeShearVsResolved": 0.06351394051072823,
+          "velocityVsResolved": 0.014285900436484195
+        },
+        {
+          "targetYPlus": 50.0,
+          "mode": "log",
+          "iterations": 9000,
+          "frictionError": 0.08249493257789764,
+          "velocityProfileNRMSE": 0.02431100834712901,
+          "pressureGradientDrift": 3.662680894234739e-05,
+          "passed": false,
+          "nativeYPlus": [
+            47.19072051780442,
+            47.19072062724325,
+            47.190720574627086
+          ],
+          "measuredYPlus": 47.89324241012771,
+          "relativeShearVsResolved": 0.041187432232389964,
+          "velocityVsResolved": 0.015256628055104965
+        },
+        {
+          "targetYPlus": 0.5,
+          "mode": "resolved",
+          "iterations": 9000,
+          "frictionError": 0.04308193460759835,
+          "velocityProfileNRMSE": 0.016072819298534824,
+          "pressureGradientDrift": 0.0005019822647773554,
+          "passed": true,
+          "nativeYPlus": [
+            0.49038363044003264,
+            0.49038387939548944,
+            0.49038375468284656
+          ],
+          "measuredYPlus": 0.48911094482546236,
+          "relativeShearVsResolved": 0.0,
+          "velocityVsResolved": 0.0
+        },
+        {
+          "targetYPlus": 10.0,
+          "mode": "spalding",
+          "iterations": 9000,
+          "frictionError": 0.07712699159927894,
+          "velocityProfileNRMSE": 0.016148474791516414,
+          "pressureGradientDrift": 0.00042823551392814007,
+          "passed": false,
+          "nativeYPlus": [
+            10.404238010140114,
+            10.404243023842293,
+            10.404240518573392
+          ],
+          "measuredYPlus": 10.378472872245295,
+          "relativeShearVsResolved": 0.1256209183986754,
+          "velocityVsResolved": 0.010967860857025466
+        },
+        {
+          "targetYPlus": 30.0,
+          "mode": "spalding",
+          "iterations": 9000,
+          "frictionError": 0.004318876568951802,
+          "velocityProfileNRMSE": 0.01962551357589463,
+          "pressureGradientDrift": 0.0001516231839464924,
+          "passed": true,
+          "nativeYPlus": [
+            29.962362275894883,
+            29.962362489984095,
+            29.962362386347365
+          ],
+          "measuredYPlus": 29.9351467524038,
+          "relativeShearVsResolved": 0.04050823099755263,
+          "velocityVsResolved": 0.010217618283399446
+        },
+        {
+          "targetYPlus": 50.0,
+          "mode": "spalding",
+          "iterations": 9000,
+          "frictionError": 0.024596676754961577,
+          "velocityProfileNRMSE": 0.02374966229714506,
+          "pressureGradientDrift": 4.8888123743437206e-05,
+          "passed": true,
+          "nativeYPlus": [
+            49.39441094820027,
+            49.39441102907745,
+            49.39441099050257
+          ],
+          "measuredYPlus": 49.381254622706734,
+          "relativeShearVsResolved": 0.019317492814869608,
+          "velocityVsResolved": 0.014464395875994835
+        }
+      ]
+    },
+    "1000": {
+      "referenceSha256": "4b6b3bb0e2ee01ae9c7184516113b001d46bbfd8abb893863d59c7cf651bfef5",
+      "cases": [
+        {
+          "targetYPlus": 30.0,
+          "mode": "log",
+          "iterations": 9000,
+          "frictionError": 0.09459008195300389,
+          "velocityProfileNRMSE": 0.01865723275571434,
+          "pressureGradientDrift": 0.000364133350366395,
+          "passed": false,
+          "nativeYPlus": [
+            28.042153879112764,
+            28.042158253536694,
+            28.042156071119134
+          ],
+          "measuredYPlus": 28.545909098193135,
+          "relativeShearVsResolved": 0.05206436736886266,
+          "velocityVsResolved": 0.00855992588852243
+        },
+        {
+          "targetYPlus": 50.0,
+          "mode": "log",
+          "iterations": 9000,
+          "frictionError": 0.06984706830127607,
+          "velocityProfileNRMSE": 0.020264658380097646,
+          "pressureGradientDrift": 0.00019220472545171977,
+          "passed": false,
+          "nativeYPlus": [
+            47.98413983933411,
+            47.984141703980896,
+            47.98414077825032
+          ],
+          "measuredYPlus": 48.22221821159598,
+          "relativeShearVsResolved": 0.026159212331744786,
+          "velocityVsResolved": 0.008284947214819538
+        },
+        {
+          "targetYPlus": 0.5,
+          "mode": "resolved",
+          "iterations": 9000,
+          "frictionError": 0.044861394719496794,
+          "velocityProfileNRMSE": 0.01538419000415171,
+          "pressureGradientDrift": 0.0006257153892158431,
+          "passed": true,
+          "nativeYPlus": [
+            0.49023340278409755,
+            0.4902336717148275,
+            0.49023353696690897
+          ],
+          "measuredYPlus": 0.4886559641709432,
+          "relativeShearVsResolved": 0.0,
+          "velocityVsResolved": 0.0
+        },
+        {
+          "targetYPlus": 10.0,
+          "mode": "spalding",
+          "iterations": 9000,
+          "frictionError": 0.06707489075765816,
+          "velocityProfileNRMSE": 0.014886734445431123,
+          "pressureGradientDrift": 0.0005771008594539379,
+          "passed": false,
+          "nativeYPlus": [
+            10.363654352718012,
+            10.363659926848023,
+            10.363657140260802
+          ],
+          "measuredYPlus": 10.32993170721742,
+          "relativeShearVsResolved": 0.11719376105029444,
+          "velocityVsResolved": 0.008766663307777582
+        },
+        {
+          "targetYPlus": 30.0,
+          "mode": "spalding",
+          "iterations": 9000,
+          "frictionError": 0.0068528612676342915,
+          "velocityProfileNRMSE": 0.01660801344361997,
+          "pressureGradientDrift": 0.0003446563707049341,
+          "passed": true,
+          "nativeYPlus": [
+            29.9619484368485,
+            29.961952803189543,
+            29.96195062438956
+          ],
+          "measuredYPlus": 29.897030368569038,
+          "relativeShearVsResolved": 0.03979373594756974,
+          "velocityVsResolved": 0.004810684754595284
+        },
+        {
+          "targetYPlus": 50.0,
+          "mode": "spalding",
+          "iterations": 9000,
+          "frictionError": 0.0245473428486519,
+          "velocityProfileNRMSE": 0.019468952349486396,
+          "pressureGradientDrift": 0.0001896778860845825,
+          "passed": true,
+          "nativeYPlus": [
+            49.4424089511856,
+            49.44241080672096,
+            49.44240988552662
+          ],
+          "measuredYPlus": 49.38250340837672,
+          "relativeShearVsResolved": 0.021268171717212736,
+          "velocityVsResolved": 0.007413897362081112
+        }
+      ]
+    }
+  },
+  "gmsh": {
+    "comparison32": {
+      "core": {
+        "cells": 377404,
+        "tetrahedra": 377404,
+        "prisms": 0,
+        "openCells": 0,
+        "negative": 0,
+        "determinants": 0,
+        "concave": 0,
+        "failed": 0,
+        "meshOK": true
+      },
+      "hybrid": {
+        "cells": 763564,
+        "tetrahedra": 377404,
+        "prisms": 386160,
+        "openCells": 0,
+        "negative": 0,
+        "determinants": 0,
+        "concave": 0,
+        "failed": 0,
+        "meshOK": true
+      },
+      "matchedCounts": true,
+      "probeOnly": true,
+      "fullVehicle": false,
+      "note": "Identical tetrahedra. The cut interface changes from internal to boundary, so determinant counts cannot simply be subtracted."
+    },
+    "witness33": {
+      "flagged": 707,
+      "exactSelfIntersects": false,
+      "checksAgree": false,
+      "productionEnabled": false,
+      "within1umVertex": 691,
+      "within1umEdge": 707,
+      "maxNearestCandidateDistanceM": 5.000339549581442e-07,
+      "farthestWitnessM": [
+        0.345491,
+        0.0595568,
+        -0.164062
+      ]
+    },
+    "foil33": {
+      "mirroredPanels": true,
+      "capLattice": "triangular",
+      "surfaces": 38616,
+      "spanIntervals": 66,
+      "ringNodes": 250,
+      "float32DriftM": 2.986047331594191e-08,
+      "relativeVolumeChange": 1.9650725491260346e-11,
+      "firstHeight": 0.0010726695689944137,
+      "vehicleQualified": false
+    },
+    "gmsh31": {
+      "coreTrial": "foil33-graded",
+      "backend": "limited",
+      "inputVertices": 22768,
+      "inputFaces": 45528,
+      "status": "generated",
+      "fullVehicle": false,
+      "elapsedSeconds": 28.553327023000065,
+      "optimiser": "Netgen",
+      "changedVertices": 0,
+      "missingFaces": 0,
+      "newFaces": 0,
+      "volumeTets": 377404,
+      "boundaryCount": 45528,
+      "exactBoundary": true
+    },
+    "rigidSensitivity": {
+      "trials": {
+        "indexed": {
+          "maxVertexShiftM": 0.0,
+          "faces": 38616,
+          "reportedLocations": 707
+        },
+        "cyclic": {
+          "maxVertexShiftM": 0.0,
+          "faces": 38616,
+          "reportedLocations": 867
+        },
+        "reverseOrder": {
+          "maxVertexShiftM": 0.0,
+          "faces": 38616,
+          "reportedLocations": 88
+        },
+        "quarterTurn": {
+          "maxVertexShiftM": 0.0,
+          "faces": 38616,
+          "reportedLocations": 993
+        },
+        "oblique": {
+          "maxVertexShiftM": 2.6413408003403804e-16,
+          "faces": 38616,
+          "reportedLocations": 666
+        },
+        "dyadic24": {
+          "maxVertexShiftM": 4.2146848510894035e-08,
+          "faces": 38616,
+          "reportedLocations": 757
+        },
+        "original": {
+          "reportedLocations": 707
+        }
+      },
+      "vehicleQualified": false,
+      "scope": "Numerical sensitivity experiment. Do not substitute an alternative encoding to pass the original gate."
+    }
+  },
+  "neutralStencil": {
+    "meshSha256": "ea9b52d923cf90e95328500a8c4f0219861cc699b78ee3bda8eed530cff663e4",
+    "passed": false,
+    "zones": {
+      "hull": {
+        "solved": 753,
+        "receivers": 2358,
+        "holes": 1661291,
+        "other": 1390,
+        "maskedWall": 23136,
+        "columns": 23136,
+        "maskedFarField": 23136
+      },
+      "part_rudder": {
+        "solved": 26940,
+        "receivers": 1758,
+        "holes": 3796,
+        "other": 2066,
+        "maskedWall": 445,
+        "columns": 3456,
+        "badColumns": 2027
+      },
+      "part_elevator": {
+        "solved": 12317,
+        "receivers": 393,
+        "holes": 1112,
+        "other": 1538,
+        "maskedWall": 170,
+        "columns": 1536,
+        "badColumns": 1324
+      },
+      "part_aileron_port": {
+        "solved": 16341,
+        "receivers": 844,
+        "holes": 975,
+        "other": 1280,
+        "maskedWall": 100,
+        "columns": 1944,
+        "badColumns": 1221
+      },
+      "part_aileron_starboard": {
+        "solved": 16341,
+        "receivers": 844,
+        "holes": 975,
+        "other": 1280,
+        "maskedWall": 100,
+        "columns": 1944,
+        "badColumns": 1221
+      }
+    },
+    "violations": {
+      "empty": 0,
+      "negativeWeight": 0,
+      "sumError": 0,
+      "holeDonor": 1041,
+      "onlyInterpolatedDonors": 3834,
+      "noCrossZoneDonor": 0
+    },
+    "evaluatedReceivers": 6197,
+    "maxPartitionError": 4.440892098500626e-16,
+    "solverQualified": false,
+    "scope": "Native cell classification and weights at rest. No motion, pressure solve or conservation result."
+  },
+  "nativeTrials": {
+    "local": {
+      "meshSha256": "ea9b52d923cf90e95328500a8c4f0219861cc699b78ee3bda8eed530cff663e4",
+      "passed": false,
+      "zones": {
+        "hull": {
+          "solved": 685,
+          "receivers": 3393,
+          "holes": 1661706,
+          "other": 8,
+          "maskedWall": 23136,
+          "columns": 23136,
+          "maskedFarField": 23136
+        },
+        "part_rudder": {
+          "solved": 31078,
+          "receivers": 1645,
+          "holes": 22,
+          "other": 1815,
+          "maskedWall": 0,
+          "columns": 3456,
+          "badColumns": 1825
+        },
+        "part_elevator": {
+          "solved": 13824,
+          "receivers": 286,
+          "holes": 0,
+          "other": 1250,
+          "maskedWall": 0,
+          "columns": 1536,
+          "badColumns": 1250
+        },
+        "part_aileron_port": {
+          "solved": 17496,
+          "receivers": 624,
+          "holes": 0,
+          "other": 1320,
+          "maskedWall": 0,
+          "columns": 1944,
+          "badColumns": 1320
+        },
+        "part_aileron_starboard": {
+          "solved": 17496,
+          "receivers": 624,
+          "holes": 0,
+          "other": 1320,
+          "maskedWall": 0,
+          "columns": 1944,
+          "badColumns": 1320
+        }
+      },
+      "violations": {
+        "empty": 0,
+        "negativeWeight": 0,
+        "sumError": 0,
+        "holeDonor": 846,
+        "onlyInterpolatedDonors": 3103,
+        "noCrossZoneDonor": 0
+      },
+      "evaluatedReceivers": 6572,
+      "maxPartitionError": 4.440892098500626e-16,
+      "solverQualified": false,
+      "scope": "Native cell classification and weights at rest. No motion, pressure solve or conservation result."
+    },
+    "volume": {
+      "meshSha256": "ea9b52d923cf90e95328500a8c4f0219861cc699b78ee3bda8eed530cff663e4",
+      "passed": false,
+      "zones": {
+        "hull": {
+          "solved": 1613,
+          "receivers": 7267,
+          "holes": 1656912,
+          "other": 0,
+          "maskedWall": 23136,
+          "columns": 23136,
+          "maskedFarField": 23136
+        },
+        "part_rudder": {
+          "solved": 31104,
+          "receivers": 3436,
+          "holes": 0,
+          "other": 20,
+          "maskedWall": 0,
+          "columns": 3456,
+          "badColumns": 20
+        },
+        "part_elevator": {
+          "solved": 13824,
+          "receivers": 1462,
+          "holes": 0,
+          "other": 74,
+          "maskedWall": 0,
+          "columns": 1536,
+          "badColumns": 74
+        },
+        "part_aileron_port": {
+          "solved": 17496,
+          "receivers": 1889,
+          "holes": 0,
+          "other": 55,
+          "maskedWall": 0,
+          "columns": 1944,
+          "badColumns": 55
+        },
+        "part_aileron_starboard": {
+          "solved": 17496,
+          "receivers": 1839,
+          "holes": 0,
+          "other": 105,
+          "maskedWall": 0,
+          "columns": 1944,
+          "badColumns": 105
+        }
+      },
+      "violations": {
+        "empty": 0,
+        "negativeWeight": 0,
+        "sumError": 0,
+        "holeDonor": 954,
+        "onlyInterpolatedDonors": 8553,
+        "noCrossZoneDonor": 0
+      },
+      "evaluatedReceivers": 15893,
+      "maxPartitionError": 1.4432899320127035e-15,
+      "solverQualified": false,
+      "scope": "Native cell classification and weights at rest. No motion, pressure solve or conservation result."
+    },
+    "tracking": {
+      "exitCode": 139,
+      "passed": false,
+      "stage": "markBoundaries"
+    }
+  },
+  "reciprocalRecheck": {
+    "method": "offline replay on the standard grid with exhaustive donor box fallback after the nearest-centre search",
+    "standard": {
+      "meshSha256": "ea9b52d923cf90e95328500a8c4f0219861cc699b78ee3bda8eed530cff663e4",
+      "parts": {
+        "part_rudder": {
+          "insideSTL": 721,
+          "crossingPairs": 914,
+          "externalNeighbours": 857,
+          "uncoveredPairs": 0,
+          "noPossibleDonor": 0,
+          "secondRing": {
+            "centres": 1001,
+            "unmatched": 182,
+            "radialNeighboursMissing": 14,
+            "examples": [
+              [
+                -0.9026448332751477,
+                -0.020060703611958382,
+                0.14030355181195278
+              ],
+              [
+                -0.9026448332751474,
+                0.02006070361195842,
+                0.14030355181195275
+              ]
+            ]
+          },
+          "unmatchedTrilinear": 0,
+          "unmatchedCentres": [],
+          "examples": []
+        },
+        "part_elevator": {
+          "insideSTL": 1890,
+          "crossingPairs": 1844,
+          "externalNeighbours": 1080,
+          "uncoveredPairs": 0,
+          "noPossibleDonor": 0,
+          "secondRing": {
+            "centres": 1256,
+            "unmatched": 171,
+            "radialNeighboursMissing": 78,
+            "examples": [
+              [
+                -0.8860245205722004,
+                -0.16332157696231578,
+                -0.1540259247476478
+              ],
+              [
+                -0.8665230761381103,
+                -0.15883495240994078,
+                -0.1497873668975226
+              ]
+            ]
+          },
+          "unmatchedTrilinear": 1,
+          "unmatchedCentres": [
+            [
+              -0.7446318587971479,
+              -0.046848679126845046,
+              -0.16753520550065742
+            ]
+          ],
+          "examples": []
+        },
+        "part_aileron_port": {
+          "insideSTL": 324,
+          "crossingPairs": 450,
+          "externalNeighbours": 415,
+          "uncoveredPairs": 4,
+          "noPossibleDonor": 4,
+          "secondRing": {
+            "centres": 513,
+            "unmatched": 354,
+            "radialNeighboursMissing": 22,
+            "examples": [
+              [
+                -0.3727996083909656,
+                0.21394821062609315,
+                -0.030589936314108414
+              ],
+              [
+                -0.37571594214910364,
+                0.21983067825027103,
+                -0.03143095997439377
+              ]
+            ]
+          },
+          "unmatchedTrilinear": 6,
+          "unmatchedCentres": [
+            [
+              -0.3632427892702621,
+              0.3086773240064467,
+              -0.025685150367289442
+            ],
+            [
+              -0.30554207446782167,
+              0.3265261721563488,
+              -0.027170540261887106
+            ],
+            [
+              -0.2897036529242554,
+              0.3272845392586605,
+              -0.027241597436220757
+            ],
+            [
+              -0.36324278512213587,
+              0.3086773218354147,
+              0.025685150182822494
+            ],
+            [
+              -0.305542063221565,
+              0.3265261647215057,
+              0.027170539642508235
+            ],
+            [
+              -0.28970363953811806,
+              0.3272845298839173,
+              0.02724159666564259
+            ]
+          ],
+          "examples": [
+            {
+              "interiorId": 667760,
+              "exteriorId": 651272,
+              "interiorCentre": [
+                -0.30550597029870297,
+                0.3275181905716189,
+                -0.008924968369725483
+              ],
+              "exteriorCentre": [
+                -0.30554207446782167,
+                0.3265261721563488,
+                -0.027170540261887106
+              ]
+            },
+            {
+              "interiorId": 667832,
+              "exteriorId": 651344,
+              "interiorCentre": [
+                -0.289603770604739,
+                0.32823411368461075,
+                -0.008947527691903495
+              ],
+              "exteriorCentre": [
+                -0.2897036529242554,
+                0.3272845392586605,
+                -0.027241597436220757
+              ]
+            },
+            {
+              "interiorId": 684248,
+              "exteriorId": 700736,
+              "interiorCentre": [
+                -0.3055059647034671,
+                0.3275181868576932,
+                0.008924968361325903
+              ],
+              "exteriorCentre": [
+                -0.305542063221565,
+                0.3265261647215057,
+                0.027170539642508235
+              ]
+            }
+          ]
+        },
+        "part_aileron_starboard": {
+          "insideSTL": 324,
+          "crossingPairs": 450,
+          "externalNeighbours": 415,
+          "uncoveredPairs": 4,
+          "noPossibleDonor": 4,
+          "secondRing": {
+            "centres": 513,
+            "unmatched": 354,
+            "radialNeighboursMissing": 22,
+            "examples": [
+              [
+                -0.37236513388359443,
+                -0.2137612078183248,
+                -0.030474613666738936
+              ],
+              [
+                -0.3752814198953282,
+                -0.219643951970166,
+                -0.03131362004555228
+              ]
+            ]
+          },
+          "unmatchedTrilinear": 6,
+          "unmatchedCentres": [
+            [
+              -0.3632427862886089,
+              -0.3086773224600698,
+              -0.02568515023542839
+            ],
+            [
+              -0.3055420645708826,
+              -0.3265261656106925,
+              -0.027170539717405264
+            ],
+            [
+              -0.28970364124637343,
+              -0.327284531093826,
+              -0.02724159666679925
+            ],
+            [
+              -0.3632427880618706,
+              -0.308677323360229,
+              0.02568515031290338
+            ],
+            [
+              -0.30554207352390894,
+              -0.3265261715352895,
+              0.027170540209293437
+            ],
+            [
+              -0.28970365182625774,
+              -0.32728453848183725,
+              0.027241597435827394
+            ]
+          ],
+          "examples": [
+            {
+              "interiorId": 272048,
+              "exteriorId": 255560,
+              "interiorCentre": [
+                -0.3055059653570728,
+                -0.32751818728971116,
+                -0.008924968380032138
+              ],
+              "exteriorCentre": [
+                -0.3055420645708826,
+                -0.3265261656106925,
+                -0.027170539717405264
+              ]
+            },
+            {
+              "interiorId": 272120,
+              "exteriorId": 255632,
+              "interiorCentre": [
+                -0.2896037646247375,
+                -0.3282341094805403,
+                -0.008947527633631385
+              ],
+              "exteriorCentre": [
+                -0.28970364124637343,
+                -0.327284531093826,
+                -0.02724159666679925
+              ]
+            },
+            {
+              "interiorId": 288536,
+              "exteriorId": 305024,
+              "interiorCentre": [
+                -0.305505969847528,
+                -0.32751819027404216,
+                0.008924968350597128
+              ],
+              "exteriorCentre": [
+                -0.30554207352390894,
+                -0.3265261715352895,
+                0.027170540209293437
+              ]
+            }
+          ]
+        }
+      },
+      "boxCoverage": false,
+      "complete": false,
+      "scope": "STL interior to exterior background face pairs. A box hit is necessary but insufficient for a geometric donor. Native masks and weights remain mandatory."
+    },
+    "focused": {
+      "meshSha256": "660473498840d4b2ef8c6e5a94e448f9d34fe167af29491c7c86bac5c9efefbc",
+      "parts": {
+        "part_rudder": {
+          "insideSTL": 721,
+          "crossingPairs": 914,
+          "externalNeighbours": 857,
+          "uncoveredPairs": 0,
+          "noPossibleDonor": 0,
+          "secondRing": {
+            "centres": 1001,
+            "unmatched": 182,
+            "radialNeighboursMissing": 14,
+            "examples": [
+              [
+                -0.9026448332751477,
+                -0.020060703611958382,
+                0.14030355181195278
+              ],
+              [
+                -0.9026448332751474,
+                0.02006070361195842,
+                0.14030355181195275
+              ]
+            ]
+          },
+          "unmatchedTrilinear": 0,
+          "unmatchedCentres": [],
+          "examples": []
+        },
+        "part_elevator": {
+          "insideSTL": 1890,
+          "crossingPairs": 1844,
+          "externalNeighbours": 1080,
+          "uncoveredPairs": 0,
+          "noPossibleDonor": 0,
+          "secondRing": {
+            "centres": 1256,
+            "unmatched": 171,
+            "radialNeighboursMissing": 78,
+            "examples": [
+              [
+                -0.8860245205722004,
+                -0.16332157696231578,
+                -0.1540259247476478
+              ],
+              [
+                -0.8665230761381103,
+                -0.15883495240994078,
+                -0.1497873668975226
+              ]
+            ]
+          },
+          "unmatchedTrilinear": 1,
+          "unmatchedCentres": [
+            [
+              -0.7446318587971479,
+              -0.046848679126845046,
+              -0.16753520550065742
+            ]
+          ],
+          "examples": []
+        },
+        "part_aileron_port": {
+          "insideSTL": 396,
+          "crossingPairs": 544,
+          "externalNeighbours": 487,
+          "uncoveredPairs": 0,
+          "noPossibleDonor": 0,
+          "secondRing": {
+            "centres": 596,
+            "unmatched": 126,
+            "radialNeighboursMissing": 13,
+            "examples": [
+              [
+                -0.295749849777655,
+                0.22218334178630522,
+                -0.033372954481202546
+              ],
+              [
+                -0.29848519739709684,
+                0.22878359226116773,
+                -0.0343643019792442
+              ]
+            ]
+          },
+          "unmatchedTrilinear": 0,
+          "unmatchedCentres": [],
+          "examples": []
+        },
+        "part_aileron_starboard": {
+          "insideSTL": 396,
+          "crossingPairs": 544,
+          "externalNeighbours": 487,
+          "uncoveredPairs": 0,
+          "noPossibleDonor": 0,
+          "secondRing": {
+            "centres": 596,
+            "unmatched": 126,
+            "radialNeighboursMissing": 13,
+            "examples": [
+              [
+                -0.295749847388095,
+                -0.22218334039105364,
+                -0.03337295412773303
+              ],
+              [
+                -0.29848519500746445,
+                -0.22878359086645583,
+                -0.03436430162206959
+              ]
+            ]
+          },
+          "unmatchedTrilinear": 0,
+          "unmatchedCentres": [],
+          "examples": []
+        }
+      },
+      "boxCoverage": true,
+      "complete": false,
+      "scope": "STL interior to exterior background face pairs. A box hit is necessary but insufficient for a geometric donor. Native masks and weights remain mandatory."
+    },
+    "elevatorWitness": {
+      "signedSTLDistanceM": 3.1749880739041624e-05,
+      "nearestBilinearWallDistanceM": 1.5449531487052825e-05,
+      "surfaceQuadIndexZeroBased": 1014,
+      "unconstrainedRadialCoordinate": -0.00841824
+    }
+  },
+  "focusedNative": {
+    "assembly": {
+      "cells": 1754592,
+      "meshSha256": "660473498840d4b2ef8c6e5a94e448f9d34fe167af29491c7c86bac5c9efefbc",
+      "baseMeshSha256": "ea9b52d923cf90e95328500a8c4f0219861cc699b78ee3bda8eed530cff663e4",
+      "nativeMeshOK": true,
+      "quality": {
+        "maxNonOrtho": 63.8702,
+        "maxSkew": 2.83653,
+        "minDet": 0.00117036,
+        "minWeight": 0.0527937,
+        "minRatio": 0.0477801
+      },
+      "faceWarnings": {
+        "concave": 0,
+        "warped": 0
+      }
+    },
+    "initialHoleCells": 6250,
+    "stencil": {
+      "meshSha256": "660473498840d4b2ef8c6e5a94e448f9d34fe167af29491c7c86bac5c9efefbc",
+      "passed": false,
+      "zones": {
+        "hull": {
+          "solved": 727,
+          "receivers": 3787,
+          "holes": 1661270,
+          "other": 8,
+          "maskedWall": 23136,
+          "columns": 23136,
+          "maskedFarField": 23136
+        },
+        "part_rudder": {
+          "solved": 31078,
+          "receivers": 1645,
+          "holes": 22,
+          "other": 1815,
+          "maskedWall": 0,
+          "columns": 3456,
+          "badColumns": 1825
+        },
+        "part_elevator": {
+          "solved": 13824,
+          "receivers": 286,
+          "holes": 0,
+          "other": 1250,
+          "maskedWall": 0,
+          "columns": 1536,
+          "badColumns": 1250
+        },
+        "part_aileron_port": {
+          "solved": 17496,
+          "receivers": 934,
+          "holes": 0,
+          "other": 1010,
+          "maskedWall": 0,
+          "columns": 1944,
+          "badColumns": 1010
+        },
+        "part_aileron_starboard": {
+          "solved": 17496,
+          "receivers": 933,
+          "holes": 0,
+          "other": 1011,
+          "maskedWall": 0,
+          "columns": 1944,
+          "badColumns": 1011
+        }
+      },
+      "violations": {
+        "empty": 0,
+        "negativeWeight": 0,
+        "sumError": 0,
+        "holeDonor": 917,
+        "onlyInterpolatedDonors": 3684,
+        "noCrossZoneDonor": 0
+      },
+      "evaluatedReceivers": 7585,
+      "maxPartitionError": 4.440892098500626e-16,
+      "solverQualified": false,
+      "scope": "Native cell classification and weights at rest. No motion, pressure solve or conservation result."
+    }
+  },
+  "screening": {
+    "standard": {
+      "trial": "standard",
+      "panels": 24,
+      "radialLayers": 72,
+      "axialFactor": 1.0,
+      "focus": 0.35,
+      "cells": 1754592,
+      "parentMeshSha256": "ea9b52d923cf90e95328500a8c4f0219861cc699b78ee3bda8eed530cff663e4",
+      "solverQualified": false,
+      "scope": "Reconstructed geometry only. No native stencil, motion, or flow result.",
+      "firstTotal": 2767,
+      "firstUnmatched": 13,
+      "secondTotal": 3283,
+      "secondUnmatched": 1061,
+      "parts": {
+        "part_rudder": {
+          "fringeCentroids": 3456,
+          "contained": 3456,
+          "maxVertexMeanOffsetM": 0.0006932239683371216,
+          "externalNeighbours": 857,
+          "unmatchedTrilinear": 0,
+          "secondRing": 1001,
+          "unmatchedSecondRing": 182
+        },
+        "part_elevator": {
+          "fringeCentroids": 1536,
+          "contained": 1536,
+          "maxVertexMeanOffsetM": 0.0015751387191088129,
+          "externalNeighbours": 1080,
+          "unmatchedTrilinear": 1,
+          "secondRing": 1256,
+          "unmatchedSecondRing": 171
+        },
+        "part_aileron_port": {
+          "fringeCentroids": 1944,
+          "contained": 1944,
+          "maxVertexMeanOffsetM": 0.0008172343233211003,
+          "externalNeighbours": 415,
+          "unmatchedTrilinear": 6,
+          "secondRing": 513,
+          "unmatchedSecondRing": 354
+        },
+        "part_aileron_starboard": {
+          "fringeCentroids": 1944,
+          "contained": 1944,
+          "maxVertexMeanOffsetM": 0.0008172357911067262,
+          "externalNeighbours": 415,
+          "unmatchedTrilinear": 6,
+          "secondRing": 513,
+          "unmatchedSecondRing": 354
+        }
+      }
+    },
+    "focused": {
+      "trial": "focused",
+      "panels": 24,
+      "radialLayers": 72,
+      "axialFactor": 1.0,
+      "focus": [
+        0.35,
+        0.6
+      ],
+      "cells": 1754592,
+      "parentMeshSha256": "ea9b52d923cf90e95328500a8c4f0219861cc699b78ee3bda8eed530cff663e4",
+      "solverQualified": false,
+      "scope": "Reconstructed geometry only. No native stencil, motion, or flow result.",
+      "firstTotal": 2911,
+      "firstUnmatched": 1,
+      "secondTotal": 3449,
+      "secondUnmatched": 605,
+      "parts": {
+        "part_rudder": {
+          "fringeCentroids": 3456,
+          "contained": 3456,
+          "maxVertexMeanOffsetM": 0.0006932239683371216,
+          "externalNeighbours": 857,
+          "unmatchedTrilinear": 0,
+          "secondRing": 1001,
+          "unmatchedSecondRing": 182
+        },
+        "part_elevator": {
+          "fringeCentroids": 1536,
+          "contained": 1536,
+          "maxVertexMeanOffsetM": 0.0015751387191088129,
+          "externalNeighbours": 1080,
+          "unmatchedTrilinear": 1,
+          "secondRing": 1256,
+          "unmatchedSecondRing": 171
+        },
+        "part_aileron_port": {
+          "fringeCentroids": 1944,
+          "contained": 1944,
+          "maxVertexMeanOffsetM": 0.0008172343233211003,
+          "externalNeighbours": 487,
+          "unmatchedTrilinear": 0,
+          "secondRing": 596,
+          "unmatchedSecondRing": 126
+        },
+        "part_aileron_starboard": {
+          "fringeCentroids": 1944,
+          "contained": 1944,
+          "maxVertexMeanOffsetM": 0.0008172357911067262,
+          "externalNeighbours": 487,
+          "unmatchedTrilinear": 0,
+          "secondRing": 596,
+          "unmatchedSecondRing": 126
+        }
+      }
+    },
+    "dense": {
+      "trial": "dense",
+      "panels": 32,
+      "radialLayers": 96,
+      "axialFactor": 1.35,
+      "focus": 0.3,
+      "cells": 4082400,
+      "parentMeshSha256": "ea9b52d923cf90e95328500a8c4f0219861cc699b78ee3bda8eed530cff663e4",
+      "solverQualified": false,
+      "scope": "Reconstructed geometry only. No native stencil, motion, or flow result.",
+      "firstTotal": 5002,
+      "firstUnmatched": 10,
+      "secondTotal": 5699,
+      "secondUnmatched": 805,
+      "parts": {
+        "part_rudder": {
+          "fringeCentroids": 3456,
+          "contained": 3456,
+          "maxVertexMeanOffsetM": 0.0006932239683371216,
+          "externalNeighbours": 1537,
+          "unmatchedTrilinear": 4,
+          "secondRing": 1732,
+          "unmatchedSecondRing": 114
+        },
+        "part_elevator": {
+          "fringeCentroids": 1536,
+          "contained": 1536,
+          "maxVertexMeanOffsetM": 0.0015751387191088129,
+          "externalNeighbours": 1911,
+          "unmatchedTrilinear": 6,
+          "secondRing": 2145,
+          "unmatchedSecondRing": 77
+        },
+        "part_aileron_port": {
+          "fringeCentroids": 1944,
+          "contained": 1944,
+          "maxVertexMeanOffsetM": 0.0008172343233211003,
+          "externalNeighbours": 777,
+          "unmatchedTrilinear": 0,
+          "secondRing": 911,
+          "unmatchedSecondRing": 307
+        },
+        "part_aileron_starboard": {
+          "fringeCentroids": 1944,
+          "contained": 1944,
+          "maxVertexMeanOffsetM": 0.0008172357911067262,
+          "externalNeighbours": 777,
+          "unmatchedTrilinear": 0,
+          "secondRing": 911,
+          "unmatchedSecondRing": 307
+        }
+      }
+    },
+    "concentrated": {
+      "trial": "concentrated",
+      "panels": 36,
+      "radialLayers": 96,
+      "axialFactor": 1.35,
+      "focus": [
+        0.53,
+        0.69
+      ],
+      "cells": 4609248,
+      "parentMeshSha256": "ea9b52d923cf90e95328500a8c4f0219861cc699b78ee3bda8eed530cff663e4",
+      "solverQualified": false,
+      "scope": "Reconstructed geometry only. No native stencil, motion, or flow result.",
+      "firstTotal": 5565,
+      "firstUnmatched": 13,
+      "secondTotal": 6304,
+      "secondUnmatched": 157,
+      "parts": {
+        "part_rudder": {
+          "fringeCentroids": 3456,
+          "contained": 3456,
+          "maxVertexMeanOffsetM": 0.0006932239683371216,
+          "externalNeighbours": 1613,
+          "unmatchedTrilinear": 3,
+          "secondRing": 1811,
+          "unmatchedSecondRing": 24
+        },
+        "part_elevator": {
+          "fringeCentroids": 1536,
+          "contained": 1536,
+          "maxVertexMeanOffsetM": 0.0015751387191088129,
+          "externalNeighbours": 2136,
+          "unmatchedTrilinear": 4,
+          "secondRing": 2385,
+          "unmatchedSecondRing": 67
+        },
+        "part_aileron_port": {
+          "fringeCentroids": 1944,
+          "contained": 1944,
+          "maxVertexMeanOffsetM": 0.0008172343233211003,
+          "externalNeighbours": 908,
+          "unmatchedTrilinear": 3,
+          "secondRing": 1054,
+          "unmatchedSecondRing": 33
+        },
+        "part_aileron_starboard": {
+          "fringeCentroids": 1944,
+          "contained": 1944,
+          "maxVertexMeanOffsetM": 0.0008172357911067262,
+          "externalNeighbours": 908,
+          "unmatchedTrilinear": 3,
+          "secondRing": 1054,
+          "unmatchedSecondRing": 33
+        }
+      }
+    }
+  },
+  "isolatedPairs": {
+    "parentMeshSha256": "660473498840d4b2ef8c6e5a94e448f9d34fe167af29491c7c86bac5c9efefbc",
+    "pairs": {
+      "part_rudder": {
+        "passed": false,
+        "stages": {
+          "allCellTypes_patch": {
+            "background": {
+              "0": 1664183,
+              "2": 1609
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          },
+          "allCellTypes_hole": {
+            "background": {
+              "0": 1663998,
+              "2": 1794
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          },
+          "allStencil_hole": {
+            "background": {
+              "0": 1664773,
+              "1": 1019
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          },
+          "allCellTypes": {
+            "background": {
+              "0": 1664183,
+              "2": 1609
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          }
+        },
+        "error": "Unqualified native interpolation",
+        "native": {
+          "meshSha256": "195b1a34a8ca90473922f9cac03f98ca4390015a0e57a2f44430fee42b7dd905",
+          "passed": false,
+          "zones": {
+            "hull": {
+              "solved": 4,
+              "receivers": 1007,
+              "holes": 1664773,
+              "other": 8,
+              "maskedWall": 23136,
+              "columns": 23136,
+              "maskedFarField": 23136
+            },
+            "part_rudder": {
+              "solved": 31078,
+              "receivers": 1645,
+              "holes": 22,
+              "other": 1815,
+              "maskedWall": 0,
+              "columns": 3456,
+              "badColumns": 1825
+            }
+          },
+          "violations": {
+            "empty": 0,
+            "negativeWeight": 0,
+            "sumError": 0,
+            "holeDonor": 188,
+            "onlyInterpolatedDonors": 1641,
+            "noCrossZoneDonor": 0
+          },
+          "evaluatedReceivers": 2652,
+          "maxPartitionError": 3.3306690738754696e-16,
+          "solverQualified": false,
+          "scope": "Native cell classification and weights at rest. No motion, pressure solve or conservation result."
+        },
+        "allHoleBackgroundColumns": 22988,
+        "mesh": {
+          "cells": 1700352,
+          "nativeMeshOK": true,
+          "quality": {
+            "maxNonOrtho": 63.8702,
+            "maxSkew": 2.60837,
+            "minDet": 0.00151564,
+            "minWeight": 0.0611176,
+            "minRatio": 0.0535799
+          },
+          "faceWarnings": {
+            "concave": 0,
+            "warped": 0
+          },
+          "meshSha256": "195b1a34a8ca90473922f9cac03f98ca4390015a0e57a2f44430fee42b7dd905"
+        }
+      },
+      "part_elevator": {
+        "passed": false,
+        "stages": {
+          "allCellTypes_patch": {
+            "background": {
+              "0": 1662901,
+              "2": 2891
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          },
+          "allCellTypes_hole": {
+            "background": {
+              "0": 1662193,
+              "2": 3599
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          },
+          "allStencil_hole": {
+            "background": {
+              "0": 1663563,
+              "1": 2229
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          },
+          "allCellTypes": {
+            "background": {
+              "0": 1662901,
+              "2": 2891
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          }
+        },
+        "error": "Unqualified native interpolation",
+        "native": {
+          "meshSha256": "b0942a9bb63da6beb7ba09d09d8a9208a573e44bb4f33da73dffdb8c78b7c7f7",
+          "passed": false,
+          "zones": {
+            "hull": {
+              "solved": 673,
+              "receivers": 1556,
+              "holes": 1663563,
+              "other": 0,
+              "maskedWall": 23136,
+              "columns": 23136,
+              "maskedFarField": 23136
+            },
+            "part_elevator": {
+              "solved": 13824,
+              "receivers": 286,
+              "holes": 0,
+              "other": 1250,
+              "maskedWall": 0,
+              "columns": 1536,
+              "badColumns": 1250
+            }
+          },
+          "violations": {
+            "empty": 0,
+            "negativeWeight": 0,
+            "sumError": 0,
+            "holeDonor": 487,
+            "onlyInterpolatedDonors": 220,
+            "noCrossZoneDonor": 0
+          },
+          "evaluatedReceivers": 1842,
+          "maxPartitionError": 4.440892098500626e-16,
+          "solverQualified": false,
+          "scope": "Native cell classification and weights at rest. No motion, pressure solve or conservation result."
+        },
+        "allHoleBackgroundColumns": 22634,
+        "mesh": {
+          "cells": 1681152,
+          "nativeMeshOK": true,
+          "quality": {
+            "maxNonOrtho": 63.8702,
+            "maxSkew": 2.83653,
+            "minDet": 0.00117036,
+            "minWeight": 0.059824,
+            "minRatio": 0.0493077
+          },
+          "faceWarnings": {
+            "concave": 0,
+            "warped": 0
+          },
+          "meshSha256": "b0942a9bb63da6beb7ba09d09d8a9208a573e44bb4f33da73dffdb8c78b7c7f7"
+        }
+      },
+      "part_aileron_port": {
+        "passed": false,
+        "stages": {
+          "allCellTypes_patch": {
+            "background": {
+              "0": 1664928,
+              "2": 864
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          },
+          "allCellTypes_hole": {
+            "background": {
+              "0": 1664813,
+              "2": 979
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          },
+          "allStencil_hole": {
+            "background": {
+              "0": 1665155,
+              "1": 637
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          },
+          "allCellTypes": {
+            "background": {
+              "0": 1664928,
+              "2": 864
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          }
+        },
+        "error": "Unqualified native interpolation",
+        "native": {
+          "meshSha256": "4c4e7f4c76462df2c509adfe22ada9c518d1c32cddfc955f26dd9624438bfd80",
+          "passed": false,
+          "zones": {
+            "hull": {
+              "solved": 25,
+              "receivers": 612,
+              "holes": 1665155,
+              "other": 0,
+              "maskedWall": 23136,
+              "columns": 23136,
+              "maskedFarField": 23136
+            },
+            "part_aileron_port": {
+              "solved": 17496,
+              "receivers": 934,
+              "holes": 0,
+              "other": 1010,
+              "maskedWall": 0,
+              "columns": 1944,
+              "badColumns": 1010
+            }
+          },
+          "violations": {
+            "empty": 0,
+            "negativeWeight": 0,
+            "sumError": 0,
+            "holeDonor": 121,
+            "onlyInterpolatedDonors": 912,
+            "noCrossZoneDonor": 0
+          },
+          "evaluatedReceivers": 1546,
+          "maxPartitionError": 4.440892098500626e-16,
+          "solverQualified": false,
+          "scope": "Native cell classification and weights at rest. No motion, pressure solve or conservation result."
+        },
+        "allHoleBackgroundColumns": 23051,
+        "mesh": {
+          "cells": 1685232,
+          "nativeMeshOK": true,
+          "quality": {
+            "maxNonOrtho": 63.8702,
+            "maxSkew": 2.60837,
+            "minDet": 0.00151564,
+            "minWeight": 0.0527937,
+            "minRatio": 0.0477801
+          },
+          "faceWarnings": {
+            "concave": 0,
+            "warped": 0
+          },
+          "meshSha256": "4c4e7f4c76462df2c509adfe22ada9c518d1c32cddfc955f26dd9624438bfd80"
+        }
+      },
+      "part_aileron_starboard": {
+        "passed": false,
+        "stages": {
+          "allCellTypes_patch": {
+            "background": {
+              "0": 1664928,
+              "2": 864
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          },
+          "allCellTypes_hole": {
+            "background": {
+              "0": 1664813,
+              "2": 979
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          },
+          "allStencil_hole": {
+            "background": {
+              "0": 1665155,
+              "1": 637
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          },
+          "allCellTypes": {
+            "background": {
+              "0": 1664928,
+              "2": 864
+            },
+            "farField": {
+              "0": 23136
+            },
+            "hullWall": {
+              "0": 23136
+            }
+          }
+        },
+        "error": "Unqualified native interpolation",
+        "native": {
+          "meshSha256": "0d3c71ab6866f84e1acfb16cd6715b08231b4fa0e8818ae296d5af402cafa729",
+          "passed": false,
+          "zones": {
+            "hull": {
+              "solved": 25,
+              "receivers": 612,
+              "holes": 1665155,
+              "other": 0,
+              "maskedWall": 23136,
+              "columns": 23136,
+              "maskedFarField": 23136
+            },
+            "part_aileron_starboard": {
+              "solved": 17496,
+              "receivers": 933,
+              "holes": 0,
+              "other": 1011,
+              "maskedWall": 0,
+              "columns": 1944,
+              "badColumns": 1011
+            }
+          },
+          "violations": {
+            "empty": 0,
+            "negativeWeight": 0,
+            "sumError": 0,
+            "holeDonor": 121,
+            "onlyInterpolatedDonors": 911,
+            "noCrossZoneDonor": 0
+          },
+          "evaluatedReceivers": 1545,
+          "maxPartitionError": 3.3306690738754696e-16,
+          "solverQualified": false,
+          "scope": "Native cell classification and weights at rest. No motion, pressure solve or conservation result."
+        },
+        "allHoleBackgroundColumns": 23051,
+        "mesh": {
+          "cells": 1685232,
+          "nativeMeshOK": true,
+          "quality": {
+            "maxNonOrtho": 63.8702,
+            "maxSkew": 2.60837,
+            "minDet": 0.00151564,
+            "minWeight": 0.0527937,
+            "minRatio": 0.0477801
+          },
+          "faceWarnings": {
+            "concave": 0,
+            "warped": 0
+          },
+          "meshSha256": "0d3c71ab6866f84e1acfb16cd6715b08231b4fa0e8818ae296d5af402cafa729"
+        }
+      }
+    },
+    "solverQualified": false,
+    "scope": "Single control plus hull at rest. Static index 1 only enables trace fields. No flow or motion."
+  }
+}

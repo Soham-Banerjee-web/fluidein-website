@@ -31,11 +31,13 @@ def probe(root,trial=None,pair=None):
         if j:
             active=(t[:,-1]==1)|((t[:,-1]==2)&(t[:,-2]==1))
             r['badColumns']=int((~(active&(t[:,:-2]==0).all(1)&((t==1).sum(1)==1))).sum())
-        else:r['maskedFarField']=int((t[:,-1]!=0).sum())
+        else:
+            r['maskedFarField']=int((t[:,-1]!=0).sum())
+            r['allHoleColumns']=int((t==2).all(axis=1).sum())
         stats[name]=r
     require(zone.min()==0,'Zones incomplete')
     seen=np.zeros(len(types),dtype=bool);peak=0.;rows=0
-    bad=dict(empty=0,negativeWeight=0,sumError=0,holeDonor=0,onlyInterpolatedDonors=0,noCrossZoneDonor=0)
+    bad=dict(empty=0,negativeWeight=0,sumError=0,holeDonor=0,onlyInterpolatedDonors=0,noCrossZoneDonor=0,noSolvedCrossZoneDonor=0)
     with (evidence/'native33.donors').open() as data:
         for line in data:
             parts=line.split();i=int(parts[0])
@@ -50,7 +52,9 @@ def probe(root,trial=None,pair=None):
             bad['sumError']+=int(err>1e-8);bad['negativeWeight']+=int(w.min()<-1e-12)
             bad['holeDonor']+=int((types[used]>=2).any())
             bad['onlyInterpolatedDonors']+=int(not (types[used]==0).any())
-            bad['noCrossZoneDonor']+=int(not (zone[used]!=zone[i]).any())
+            cross=zone[used]!=zone[i]
+            bad['noCrossZoneDonor']+=int(not cross.any())
+            bad['noSolvedCrossZoneDonor']+=int(not (cross & (types[used]==0)).any())
     require(rows>0 and np.array_equal(seen,types==1),'Incomplete receiver rows')
     ok=not any(bad.values()) and all(r['solved'] and r['receivers'] and not r['other'] and not r['maskedWall']
         and not r.get('badColumns') and not r.get('maskedFarField') for r in stats.values()) and stats['hull']['holes']>0
