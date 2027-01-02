@@ -20,8 +20,13 @@ def evaluate(points,tets):
     da=np.abs(np.einsum('ij,ij->i',unit,fc-cent[j]));db=np.abs(np.einsum('ij,ij->i',unit,fc-cent[k]))
     w=np.minimum(da,db)/np.maximum(da+db,1e-100)
     ratio=np.minimum(vol[j],vol[k])/np.maximum(np.maximum(vol[j],vol[k]),1e-100)
-    # Proxy determinant from normalized internal-face directions. Does not
-    # replicate exact OpenFOAM cellDeterminant algorithm.
+    # Area-weighted tensor proxy using internal faces only, scaled to
+    # one for a regular internal cube. Authoritative check remains OpenFOAM.
+    tensor=np.zeros((len(t),3,3));areas=np.zeros(len(t))
+    outer=unit[:,:,None]*unit[:,None,:]*(area*.5)[:,None,None]
+    for k0 in (j,k):
+        np.add.at(tensor,k0,outer);np.add.at(areas,k0,area*.5)
+    det=27*np.linalg.det(tensor/np.maximum(areas[:,None,None],1e-100))
     return dict(cells=len(t),internalFaces=len(ix),maxNonOrthogonality=float(angle.max()) if len(angle) else None,
         facesAbove65=int((angle>65).sum()),facesAbove70=int((angle>70).sum()),lowInterpolationWeight=int((w<.05).sum()),
-        lowVolumeRatio=int((ratio<.01).sum()),scope='tetra core centroid-based proxy; authoritative OpenFOAM check still required')
+        lowVolumeRatio=int((ratio<.01).sum()),lowDeterminantProxy=int((det<.001).sum()),minDeterminantProxy=float(det.min()),scope='tetra core centroid-based proxy; authoritative OpenFOAM check still required')

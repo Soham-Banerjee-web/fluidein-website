@@ -64,24 +64,18 @@ def prepare(case,mode,grid):
         if mode=='tetra':heights=[0.]
         need(heights[-1]<=.25*q['minimumGapM'] if q.get('minimumGapM') else True,'Layer stack consumes clearance')
         if mode=='tetra':normal=[(0.,0.,0.) for _ in p]
-        # Verify all candidate prism partitions with a vectorized signed-volume
-        # check, and trim only outer layers if necessary; first height fixed.
+        columns=None;layer_audit={}
         if mode=='hybrid':
-            import numpy as np
-            pp=np.asarray(p)[np.asarray(f)];nn=np.asarray(normal)[np.asarray(f)]
-            def positive_stack(h):
-                def vol(a,b,c,d):return np.einsum('ij,ij->i',np.cross(b-a,c-a),d-a)/6
-                for h0,h1 in zip(h,h[1:]):
-                    a,b,c=(pp+nn*h0).transpose(1,0,2);A,B,C=(pp+nn*h1).transpose(1,0,2)
-                    if min(vol(a,b,c,A).min(),vol(b,c,A,B).min(),vol(c,A,B,C).min())<=1e-20:return False
-                return True
-            while len(heights)>11 and not positive_stack(heights):heights.pop()
-            need(positive_stack(heights),'Inverted layer on '+name)
-            layers=len(heights)-1
-        shell=[s.add(x,s.mul(v,heights[-1])) for x,v in zip(p,normal)]
+            import layer23,numpy as np
+            coords,hh,layer_audit=layer23.construct(p,f,normal,first,layers,cap,growth)
+            layers=len(coords)-1
+            heights=hh.mean(axis=1).tolist()
+            columns=coords.tolist()
+            shell=[tuple(x) for x in columns[-1]]
+        else:shell=[s.add(x,s.mul(v,heights[-1])) for x,v in zip(p,normal)]
         off=len(pts);pts+=shell
         facets.extend((tuple(off+i for i in face),marker) for face in f)
-        shells[name]=(marker,off,p,f,normal,heights)
+        shells[name]=(marker,off,p,f,normal,heights,columns)
         maxedge=max(s.norm(s.sub(p[a],p[b])) for face in f for a,b in zip(face,face[1:]+face[:1]))
         projection=[]
         if mode=='hybrid':
@@ -89,8 +83,8 @@ def prepare(case,mode,grid):
                 a,b,c=(p[j] for j in face)
                 n=s.unit(s.cross(s.sub(b,a),s.sub(c,a)))
                 projection.append(sum(s.dot(normal[j],n) for j in face)/3)
-        diagnostics[name]=dict(repair=repair,faces=len(f),maxEdgeM=maxedge,layers=len(heights)-1,
-            stackM=heights[-1],firstLayerM=first,growth=growth,transitionTargetM=target,outerLayerM=first*growth**(layers-1),
+        diagnostics[name]=dict(repair=repair,layerConditioning=layer_audit,faces=len(f),maxEdgeM=maxedge,layers=len(heights)-1,
+            stackM=heights[-1],firstLayerM=first,growth=growth,transitionTargetM=target,outerLayerM=(heights[-1]-heights[-2]) if mode=='hybrid' else 0.,
             projectedMeanStackM=heights[-1]*sum(projection)/len(projection) if projection else 0.,
             projectedMinFirstLayerM=first*min(projection) if projection else 0.,
             projectedCoverageFraction=sum(x>=.15 for x in projection)/len(projection) if projection else 0.)
@@ -130,12 +124,18 @@ def generate(case,mode,grid):
     subprocess.run(['tetgen',opts,'plc.poly'],cwd=case,check=True,timeout=1800)
     pts,tet,boundary=readmesh(case)
     import optimize21
-    pts,tet,opt=optimize21.improve(pts,tet,boundary)
-    dump(case/'optimization21.json',opt)
     import construction22
     import fv22
-    before=fv22.evaluate(pts,tet)
-    pts,tet,repair=construction22.repair_box_corners(pts,tet,boundary)
+    before_opt=fv22.evaluate(pts,tet)
+    candidate,t_candidate,opt=optimize21.improve(pts,tet,boundary)
+    after_opt=fv22.evaluate(candidate,t_candidate)
+    keys=('facesAbove65','facesAbove70','lowInterpolationWeight','lowVolumeRatio','lowDeterminantProxy')
+    accepted=all(after_opt[k]<=before_opt[k] for k in keys)
+    if accepted:pts,tet=candidate,t_candidate
+    opt.update(fvBefore=before_opt,fvCandidate=after_opt,fvAccepted=accepted)
+    dump(case/'optimization21.json',opt)
+    before=after_opt if accepted else before_opt
+    pts,tet,repair=construction22.repair_box_corners(pts,tet,boundary,include_walls=(mode=='tetra'))
     repair['fvProxyBefore']=before;repair['fvProxyAfter']=fv22.evaluate(pts,tet)
     dump(case/'construction22.json',repair)
     names={1:(2,'inlet'),2:(2,'outlet'),3:(2,'farField'),100:(3,'fluid')}
@@ -156,12 +156,12 @@ def generate(case,mode,grid):
         for i,v in enumerate(p,1):need(i in pts and s.norm(s.sub(v,pts[i]))<1e-9,'TetGen renumbered/modified interface')
         elems.extend((2,m,f) for f,m in positive if m<4)
         nid=max(pts)+1
-        for name,(marker,off,p0,f,normals,h) in shells.items():
+        for name,(marker,off,p0,f,normals,h,columns) in shells.items():
             lev=[]
-            for height in h[:-1]:
+            for coordinates in columns[:-1]:
                 ids=[]
-                for x,v in zip(p0,normals):
-                    pts[nid]=s.add(x,s.mul(v,height));ids.append(nid);nid+=1
+                for x in coordinates:
+                    pts[nid]=tuple(x);ids.append(nid);nid+=1
                 lev.append(ids)
             lev.append([off+i+1 for i in range(len(p0))])
             for face in f:
@@ -178,7 +178,7 @@ def generate(case,mode,grid):
         mesh=meta['mesh'];plan=mesh['wallPlan13']['patches']
         for name,row in rows.items():
             plan[name].update(layers=row['layers'],growth=row['growth'],stackM=row['stackM'],
-                              lastLayerM=row['firstLayerM']*row['growth']**(row['layers']-1))
+                              lastLayerM=row['outerLayerM'])
             mesh['patchTargets'][name]['cell']=row['maxEdgeM']
         mesh['wallPlan13']['requestedLayers']=max(row['layers'] for row in rows.values())
         meta.update(meshFamily='hybrid20',retryProfile='tetgen-prism20',numerics='conforming tetra-prism; steady SST; existing projected initialization')

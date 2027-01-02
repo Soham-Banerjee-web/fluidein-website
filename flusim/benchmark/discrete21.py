@@ -41,8 +41,38 @@ def generate(case):
         types,tags,_=gmsh.model.mesh.getElements(3,volume)
         counts={int(t):len(v) for t,v in zip(types,tags)}
         if set(counts)!={4} or not 0<counts[4]<=4800000:raise ValueError('No valid discrete volume tetra mesh')
-        gmsh.write(str(case/'alternative.msh'))
-        c.dump(case/'tetraPilot.json',dict(tetrahedra=counts[4],groups=groups,scope='discrete STL topology pilot; no wall layers or CFD qualification'))
+        # Audit and optimise the generated volume without remeshing the walls.
+        def snapshot():
+            ids,coords,_=gmsh.model.mesh.getNodes()
+            pp={int(i):tuple(map(float,coords[3*k:3*k+3])) for k,i in enumerate(ids)}
+            _,_,nodes=gmsh.model.mesh.getElements(3,volume)
+            tt=[tuple(map(int,nodes[0][i:i+4])) for i in range(0,len(nodes[0]),4)]
+            bb=[]
+            for m,tag in groups.items():
+                ty,_,nn=gmsh.model.mesh.getElements(2,tag)
+                if set(map(int,ty))!={2}:raise ValueError('Changed surface topology')
+                bb.extend((tuple(map(int,nn[0][i:i+3])),m) for i in range(0,len(nn[0]),3))
+            return pp,tt,bb
+        import fv22,construction22
+        p0,t0,b0=snapshot();before=fv22.evaluate(p0,t0)
+        # Use built-in relocation; if the boundary or quality regresses,
+        # discard candidate and retain the original generated mesh.
+        gmsh.model.mesh.optimize('Relocate3D',force=False,niter=5)
+        p1,t1,b1=snapshot();after=fv22.evaluate(p1,t1)
+        def signature(p,b):return {(m,tuple(sorted(p[i] for i in f))) for f,m in b}
+        keys=('facesAbove65','facesAbove70','lowInterpolationWeight','lowVolumeRatio','lowDeterminantProxy')
+        valid=signature(p0,b0)==signature(p1,b1) and all(after[k]<=before[k] for k in keys)
+        pp,tt,bb=(p1,t1,b1) if valid else (p0,t0,b0)
+        pp,tt,rep=construction22.repair_box_corners(pp,tt,bb,include_walls=True)
+        final=fv22.evaluate(pp,tt)
+        elements=[]
+        for v in tt:
+            if s.volume(*(pp[i] for i in v))<0:v=(v[0],v[2],v[1],v[3])
+            elements.append((4,100,v))
+        elements.extend((2,m,v) for v,m in bb)
+        if len(tt)>4800000:raise ValueError('Gmsh cell budget exceeded after repair')
+        c.msh(case/'alternative.msh',pp,elements,{**{m:(2,n) for m,n in names.items()},100:(3,'fluid')})
+        c.dump(case/'tetraPilot.json',dict(tetrahedra=len(tt),groups=groups,optimizationAccepted=valid,initialFV=before,candidateFV=after,finalFV=final,repair=rep,scope='optimized discrete STL topology pilot; no wall layers or CFD qualification'))
     finally:gmsh.finalize()
 
 if __name__=='__main__':generate(Path(sys.argv[1]))

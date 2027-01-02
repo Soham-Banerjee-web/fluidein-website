@@ -1,4 +1,4 @@
-name: Flusim Adaptive22 construction-first mesh commissioning
+name: Flusim Adaptive23 conditioned mesh and staged commissioning
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -20,11 +20,12 @@ jobs:
       - name: Check code and actual benchmark preprocessing
         run: |
           python3 -c 'import numpy' || python3 -m pip install --user --break-system-packages numpy==2.2.6
-          python3 -m py_compile construction22.py remesh22.py fv22.py spatial22.py structured22.py test_adaptive22.py optimize21.py structured21.py discrete21.py test_adaptive21.py surface20.py conforming20.py structured20.py fixture20.py topology19.py uncertainty20.py temporal20.py study13.py
+          python3 -m py_compile elliptic23.py structured23.py layer23.py flat23.py test_adaptive23.py construction22.py remesh22.py fv22.py spatial22.py structured22.py test_adaptive22.py optimize21.py structured21.py discrete21.py test_adaptive21.py surface20.py conforming20.py structured20.py fixture20.py topology19.py uncertainty20.py temporal20.py study13.py
           bash -n adaptive17.sh
           python3 -B test_adaptive20.py
           python3 -B test_adaptive21.py
           python3 -B test_adaptive22.py
+          python3 -B test_adaptive23.py
           python3 -B test_topology19.py
           python3 -B test_adaptive17.py
           python3 -B test_recovery16.py
@@ -40,7 +41,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        method: [structured, structured-hull, tetra-foil, tetra-hull, tetra-auv, hybrid-foil, gmsh-repaired, poly-auv]
+        method: [structured, structured-hull, flat-thin, flat-conditioned, tetra-foil, tetra-hull, tetra-auv, gmsh-repaired, poly-auv]
     env:
       FLOW: tow-15
       GRID: standard
@@ -57,8 +58,8 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends libglu1-mesa
             python3 -m venv .gmsh-venv
-            .gmsh-venv/bin/pip install gmsh==4.14.1
-          elif [[ "$METHOD" != structured* ]]; then
+            .gmsh-venv/bin/pip install gmsh==4.14.1 numpy==2.2.6
+          elif [[ "$METHOD" != structured* && "$METHOD" != flat-* ]]; then
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends tetgen
           fi
@@ -67,7 +68,9 @@ jobs:
           python3 -B adaptive17.py make aligned-double
           case "$METHOD" in
             structured) python3 -B structured20.py sweepCase ;;
-            structured-hull) python3 -B structured22.py sweepCase ;;
+            structured-hull) python3 -B structured23.py sweepCase ;;
+            flat-thin) python3 -B flat23.py sweepCase .012 ;;
+            flat-conditioned) python3 -B flat23.py sweepCase .0005 ;;
             gmsh-repaired)
               python3 -c 'from pathlib import Path; import surface20; surface20.repair(Path("sweepCase"))'
               timeout 2400 .gmsh-venv/bin/python discrete21.py sweepCase > sweepCase/log.gmshGenerate 2>&1 ;;
@@ -88,6 +91,7 @@ jobs:
           RUN="steady17-check20-$METHOD" bash docker13.sh
           case "$METHOD" in
             structured|structured-hull) python3 -c 'import run,json,pathlib; p=pathlib.Path("sweepCase"); q=json.loads((p/"structured20.json").read_text()); m=run.check_mesh((p/"log.checkMesh").read_text(),(p/"constant/polyMesh/boundary").read_text()); assert m["cells"]==q["cells"] and m["maxNonOrtho"]<=65 and m["maxSkew"]<=4; print("Structured O-grid topology passed")' ;;
+            flat-*) python3 -c 'import run,json,pathlib; p=pathlib.Path("sweepCase"); q=json.loads((p/"flat23.json").read_text()); m=run.check_mesh((p/"log.checkMesh").read_text(),(p/"constant/polyMesh/boundary").read_text()); assert m["cells"]==q["cells"] and m["maxNonOrtho"]<=65 and m["maxSkew"]<=4' ;;
             gmsh-repaired) python3 -B tetra19.py sweepCase check; python3 -c 'import run,pathlib; p=pathlib.Path("sweepCase"); m=run.check_mesh((p/"log.checkMesh").read_text(),(p/"constant/polyMesh/boundary").read_text()); assert m["maxNonOrtho"]<=65 and m["maxSkew"]<=4' ;;
             *) python3 -B conforming20.py seal sweepCase ;;
           esac
@@ -99,7 +103,82 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive22-pilot-${{ matrix.method }}
+          name: adaptive23-pilot-${{ matrix.method }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/meshCheckSets/
+            flusim/benchmark/sweepCase/postProcessing/
+  layer-commissioning:
+    needs: checks
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    timeout-minutes: 65
+    env:
+      FLOW: tow-15
+      GRID: standard
+      METHOD: hybrid-foil
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Install appropriate alternative mesher
+        run: |
+          python3 -c 'import numpy' || python3 -m pip install --user --break-system-packages numpy==2.2.6
+          if [[ "$METHOD" == gmsh-* ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libglu1-mesa
+            python3 -m venv .gmsh-venv
+            .gmsh-venv/bin/pip install gmsh==4.14.1 numpy==2.2.6
+          elif [[ "$METHOD" != structured* && "$METHOD" != flat-* ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends tetgen
+          fi
+      - name: Generate alternative mesh without relaxing quality criteria
+        run: |
+          python3 -B adaptive17.py make aligned-double
+          case "$METHOD" in
+            structured) python3 -B structured20.py sweepCase ;;
+            structured-hull) python3 -B structured23.py sweepCase ;;
+            flat-thin) python3 -B flat23.py sweepCase .012 ;;
+            flat-conditioned) python3 -B flat23.py sweepCase .0005 ;;
+            gmsh-repaired)
+              python3 -c 'from pathlib import Path; import surface20; surface20.repair(Path("sweepCase"))'
+              timeout 2400 .gmsh-venv/bin/python discrete21.py sweepCase > sweepCase/log.gmshGenerate 2>&1 ;;
+            tetra-foil|tetra-hull|hybrid-foil)
+              python3 -B fixture20.py sweepCase "${METHOD#*-}"
+              python3 -B conforming20.py generate sweepCase "${METHOD%%-*}" standard > sweepCase/log.alternativeGenerate 2>&1 ;;
+            tetra-auv|poly-auv)
+              python3 -B conforming20.py generate sweepCase tetra standard > sweepCase/log.alternativeGenerate 2>&1 ;;
+            *) exit 2 ;;
+          esac
+          RUN="steady17-import20-$METHOD" bash docker13.sh
+          python3 -B conforming20.py patch sweepCase
+          if [[ "$METHOD" == poly-auv ]]; then
+            RUN=steady17-poly20-auv bash docker13.sh
+            python3 -c 'import json,sweep,pathlib; p=pathlib.Path("sweepCase"); m=sweep.mesh_quality((p/"log.polyCheck").read_text(),(p/"constant/polyMesh/boundary").read_text(),json.loads((p/"condition.json").read_text())); assert m["maxNonOrtho"]<=65 and m["maxSkew"]<=4; (p/"poly20.json").write_text(json.dumps({"cells":m["cells"],"scope":"dual topology only","strictPassed":True})); print("Dual topology passed")'
+            exit 0
+          fi
+          RUN="steady17-check20-$METHOD" bash docker13.sh
+          case "$METHOD" in
+            structured|structured-hull) python3 -c 'import run,json,pathlib; p=pathlib.Path("sweepCase"); q=json.loads((p/"structured20.json").read_text()); m=run.check_mesh((p/"log.checkMesh").read_text(),(p/"constant/polyMesh/boundary").read_text()); assert m["cells"]==q["cells"] and m["maxNonOrtho"]<=65 and m["maxSkew"]<=4; print("Structured O-grid topology passed")' ;;
+            flat-*) python3 -c 'import run,json,pathlib; p=pathlib.Path("sweepCase"); q=json.loads((p/"flat23.json").read_text()); m=run.check_mesh((p/"log.checkMesh").read_text(),(p/"constant/polyMesh/boundary").read_text()); assert m["cells"]==q["cells"] and m["maxNonOrtho"]<=65 and m["maxSkew"]<=4' ;;
+            gmsh-repaired) python3 -B tetra19.py sweepCase check; python3 -c 'import run,pathlib; p=pathlib.Path("sweepCase"); m=run.check_mesh((p/"log.checkMesh").read_text(),(p/"constant/polyMesh/boundary").read_text()); assert m["maxNonOrtho"]<=65 and m["maxSkew"]<=4' ;;
+            *) python3 -B conforming20.py seal sweepCase ;;
+          esac
+          echo "Layer pilot passed; no hydrodynamic result is qualified by this job"
+      - name: Classify spatial defect evidence
+        if: always()
+        run: |
+          if test -d sweepCase; then python3 -B spatial22.py sweepCase; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adaptive23-pilot-hybrid-foil
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
@@ -107,7 +186,7 @@ jobs:
             flusim/benchmark/sweepCase/meshCheckSets/
             flusim/benchmark/sweepCase/postProcessing/
   commissioning:
-    needs: checks
+    needs: [checks, layer-commissioning]
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -155,7 +234,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive22-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
+          name: adaptive23-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
@@ -220,7 +299,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive22-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
+          name: adaptive23-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
