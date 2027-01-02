@@ -184,11 +184,14 @@ jobs:
           name: stencil33-neutral
           path: |
             flusim/benchmark/vehicle33/assembly33.json
-            flusim/benchmark/vehicle33/stencil33.json
+            flusim/benchmark/vehicle33/stencil33*.json
             flusim/benchmark/vehicle33/log.stencil
             flusim/benchmark/vehicle33/native33.*
             flusim/benchmark/vehicle33/comparison33.json
-            flusim/benchmark/vehicle33/trials/
+            flusim/benchmark/vehicle33/trials/*/log.stencil
+            flusim/benchmark/vehicle33/trials/*/native33.*
+            flusim/benchmark/vehicle33/trials/*/status
+            flusim/benchmark/vehicle33/trials/*/fvSchemes
           retention-days: 7
   walls33:
     needs: checks

@@ -23,18 +23,20 @@ cd /study/vehicle33
 if [[ "$TRIAL33" == weights33 ]]; then
     cp system/fvSchemes /tmp/unaltered
     mkdir -p trials
-    for name in local tracking volume; do
+    for name in tracking local volume; do
         case "$name" in
             local) opt='method inverseDistance; searchBox (-1.26 -.43 -.30) (1.26 .43 .40); searchBoxDivisions (1260 430 350);' ;;
-            tracking) opt='method trackingInverseDistance; searchBox (-1.26 -.43 -.30) (1.26 .43 .40); searchBoxDivisions ((1260 430 350) (1260 430 350) (1260 430 350) (1260 430 350) (1260 430 350));' ;;
+            tracking) opt='method trackingInverseDistance; searchBoxDivisions ((320 192 192) (160 64 130) (160 270 68) (160 120 64) (160 120 64));' ;;
             volume) opt='method cellVolumeWeight;' ;;
         esac
         mkdir -p "trials/$name"
         cp /tmp/unaltered system/fvSchemes
         echo "oversetInterpolation { $opt }" >>system/fvSchemes
         cp system/fvSchemes "trials/$name/"
+        debug=()
+        if [[ "$name" == local ]]; then debug=(-debug-switch inverseDistance=1 -debug-switch cellCellStencil=1); fi
         rc=0
-        timeout -k 15s 150s /tmp/stencilProbe33 > "trials/$name/log.stencil" 2>&1 || rc=$?
+        timeout -k 15s 150s /tmp/stencilProbe33 "${debug[@]}" > "trials/$name/log.stencil" 2>&1 || rc=$?
         echo "$rc" >"trials/$name/status"
         echo "TRIAL33 $name status $rc"
         tail -22 "trials/$name/log.stencil"

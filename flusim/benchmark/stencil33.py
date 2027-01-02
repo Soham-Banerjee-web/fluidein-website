@@ -53,7 +53,10 @@ def probe(root,trial=None):
     report=dict(meshSha256=q['meshSha256'],passed=bool(ok),zones=stats,violations=bad,
                 evaluatedReceivers=rows,maxPartitionError=peak,solverQualified=False,
                 scope='Native cell classification and weights at rest. No motion, pressure solve or conservation result.')
-    (evidence/'stencil33.json').write_text(json.dumps(report,indent=2,allow_nan=False))
+    # Docker owns the subdirectories. Only write reports into the extracted
+    # runner-owned root. Keep solver-produced evidence read-only.
+    out=root/('stencil33.json' if trial is None else 'stencil33-'+trial.name+'.json')
+    out.write_text(json.dumps(report,indent=2,allow_nan=False))
     print('STENCIL33',report)
     require(ok,'Unqualified native interpolation')
 def trials(root):
