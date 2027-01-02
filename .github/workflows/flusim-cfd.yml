@@ -1,4 +1,4 @@
-name: Flusim Adaptive29 clearance, 3D bodies and native overset
+name: Flusim Adaptive30 junction and elevator qualification
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
-          python3 -m py_compile topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
+          python3 -m py_compile component30.py junction30.py shell30.py probe30.py topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
           bash -n adaptive17.sh
           python3 -B test_adaptive24.py
           python3 -B test_adaptive25.py
@@ -191,12 +191,12 @@ jobs:
         run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
           python3 -B adaptive17.py make aligned-double
-          python3 -B component29.py build sweepCase "$KIND" "$PANELS"
+          python3 -B component30.py build sweepCase "$KIND" "$PANELS"
           RUN=steady17-import20-structured24-verified29 bash docker13.sh
-          python3 -B component29.py patch sweepCase "$KIND" "$PANELS"
+          python3 -B component30.py patch sweepCase "$KIND" "$PANELS"
           rc=0
           RUN=steady17-check24-structured bash docker13.sh || rc=$?
-          python3 -B component29.py assess sweepCase "$KIND" "$PANELS"
+          python3 -B component30.py assess sweepCase "$KIND" "$PANELS"
           test "$rc" = 0
       - name: Record independent determinant diagnostics
         if: always()
@@ -310,7 +310,8 @@ jobs:
           name: adaptive29-review
           path: flusim/benchmark/review29.json
   commissioning:
-    needs: [checks, isolated-review]
+    if: needs.isolated-review.result == 'success' && needs.structured-components.result == 'success'
+    needs: [checks, isolated-review, structured-components]
     runs-on: ubuntu-24.04
     defaults:
       run:
