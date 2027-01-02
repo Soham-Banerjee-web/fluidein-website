@@ -40,12 +40,12 @@ def test(root,table,q,name):
         rec['passed'] &= not any(x['firstWithoutCandidate'] or x['secondWithoutCandidate'] for x in trace['parts'].values())
     return rec
 
-def run(root):
+def run(root,compare=False):
     points,faces,q=bridge33.read_geometry(root)
     require(q['meshSha256']==focus33.digest(root/'constant/polyMesh') and q['nativeMeshOK'],'Unsealed mesh')
     table=trace34.blocks(points,faces,q)
     records={}
-    for method in ['inverse','volume']:
+    for method in (['inverse','volume'] if compare else ['inverse']):
         try:records[method]=test(root,table,q,method)
         except (ValueError,OSError,KeyError) as exc:records[method]=dict(passed=False,error=str(exc))
     print('COMPARE34',records,flush=True)
@@ -54,4 +54,7 @@ def run(root):
                  scope='Only named methods with complete geometry, final stencil, and two independent donor tests can proceed to further commissioning.')
     (root/'compare34.json').write_text(json.dumps(summary,indent=2,allow_nan=False))
     require(any(r['passed'] for r in records.values()),'No method qualified for the static test')
-if __name__=='__main__':run(Path('vehicle33'))
+if __name__=='__main__':
+    import sys
+    require(sys.argv[1] in ('compare34','guard34'),'Bad probe selection')
+    run(Path('vehicle33'),sys.argv[1]=='compare34')

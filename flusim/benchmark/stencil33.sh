@@ -20,10 +20,12 @@ EXE_LIBS = -loverset -ldynamicFvMesh -ldynamicMesh -lfiniteVolume -lmeshTools
 MAKE
 wmake
 cd /study/vehicle33
-if [[ "$TRIAL33" == compare34 ]]; then
+if [[ "$TRIAL33" == compare34 || "$TRIAL33" == guard34 ]]; then
     sed -i 's/endTime 0;/endTime 1;/' system/controlDict
     cp system/fvSchemes /tmp/base34
-    for method in inverse volume; do
+    methods=(inverse)
+    if [[ "$TRIAL33" == compare34 ]]; then methods+=(volume); fi
+    for method in "${methods[@]}"; do
         folder="compare/$method"
         mkdir -p 1
         cp 0/zoneID 1/
