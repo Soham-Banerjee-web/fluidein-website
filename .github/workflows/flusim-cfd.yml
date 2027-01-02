@@ -38,9 +38,12 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        angle: [0]
+        angle: [0, -5, 5, -10, 10, -15, 15]
         spacing: [0.005]
-        moving: [1]
+        moving: [0]
+        include:
+          - {angle: 0, moving: 1, spacing: 0.005}
+          - {angle: 0, moving: 1, spacing: 0.004}
     env:
       FLOW: tow-15
       GRID: standard
@@ -55,9 +58,10 @@ jobs:
       - run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
           python3 -B adaptive17.py make aligned-double
-          python3 -B component30.py build sweepCase part_rudder 18
+          python3 -B -c "from pathlib import Path;import body29;body29.generate_trial(Path('sweepCase'),18,6,1.2,'part_rudder')"
           python3 -B overset30.py "$ANGLE" "$SPACING" "$MOVING"
           docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd fin30; checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh; grep -q "Mesh OK" log.mesh; overPimpleDyMFoam 2>&1 | tee log.solve; grep -q "^End" log.solve; grep -Eq "interpolated[[:space:]]*:[[:space:]]*[1-9]" log.solve; test "$(grep -c "^Time = " log.solve)" -ge 8; test -s postProcessing/loads/0/force.dat'
+          python3 audit30.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -66,4 +70,97 @@ jobs:
             flusim/benchmark/fin30/log.*
             flusim/benchmark/fin30/postProcessing/
             flusim/benchmark/fin30/pilot.json
+            flusim/benchmark/fin30/audit30.json
           retention-days: 7
+  subdivision:
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {kind: subdivision, panels: 2}
+          - {kind: subdivision, panels: 3}
+    env:
+      FLOW: tow-15
+      GRID: standard
+      KIND: ${{ matrix.kind }}
+      PANELS: ${{ matrix.panels }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Build and check structured component
+        run: |
+          python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
+          python3 -B adaptive17.py make aligned-double
+          python3 -B subdivide30.py sweepCase "$PANELS"
+          RUN=steady17-import20-structured24-verified29 bash docker13.sh
+          python3 -B component30.py patch sweepCase "$KIND" "$PANELS"
+          rc=0
+          RUN=steady17-check24-structured bash docker13.sh || rc=$?
+          python3 -B component30.py assess sweepCase "$KIND" "$PANELS"
+          test "$rc" = 0
+      - name: Record independent determinant diagnostics
+        if: always()
+        run: if test -d sweepCase; then python3 -B quality24.py sweepCase; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostic30-${{ matrix.kind }}-${{ matrix.panels }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/0/cellDeterminant
+            flusim/benchmark/sweepCase/meshCheckSets/
+            flusim/benchmark/sweepCase/constant/polyMesh/sets/
+  channel-reruns:
+    if: "!contains(github.event.head_commit.message, '[component-only]')"
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        retau: ['0550','1000']
+        mode: [log]
+        yplus: [30,50]
+    env:
+      FLOW: tow-15
+      GRID: standard
+      RETAU: ${{ matrix.retau }}
+      MODE: ${{ matrix.mode }}
+      YPLUS: ${{ matrix.yplus }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Refine channel core without changing target first-layer height
+        run: |
+          python3 -c 'import numpy' || python3 -m pip install --user --break-system-packages numpy==2.2.6
+          curl --fail --retry 3 --location "https://turbulence.oden.utexas.edu/channel2015/data/LM_Channel_${RETAU}_mean_prof.dat" -o dns.dat
+          python3 -B wall25.py dns.dat > wall25.json || test -s wall25.json
+          MESH27_CHANNEL_REFINE=1 python3 -B channel25.py prepare sweepCase dns.dat "$YPLUS" "$MODE"
+          RUN=steady17-channel25 bash docker13.sh
+          python3 -B channel25.py report sweepCase
+          python3 -c 'import json,os; a=json.load(open("wall25.json")); assert a[0]["wallLawScreen"][os.environ["MODE"]]["passed"]'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adaptive29-channel-${{ matrix.retau }}-${{ matrix.mode }}-${{ matrix.yplus }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/wall25.json
+            flusim/benchmark/sweepCase/channel25.json
+            flusim/benchmark/sweepCase/log.*
