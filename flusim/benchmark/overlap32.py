@@ -10,6 +10,7 @@ from probe30 import score
 PLANS = {
     'graded':   (88, 40, 82, .00115, .33, .043),
     'balanced': (96, 46, 88, .00095, .34, .037),
+    'aligned':  (108, 54, 94, .00080, .35, .031),
     'close':    (110, 54, 94, .00080, .35, .031),
 }
 
@@ -20,6 +21,15 @@ def axes(plan):
     y=.064*(.64*u+.36*u**3)
     x=np.linspace(-.162,.162,nx+1)
     return x,y,nz
+
+def align(xy,angle):
+    # Follow the deflected fin through the inner band. Leave all outer edges fixed.
+    x,y=xy.T
+    def taper(d,a,b):
+        t=np.clip((abs(d)-a)/(b-a),0.,1.)
+        return 1-t*t*(3-2*t)
+    shift=x*np.tan(np.deg2rad(angle))*taper(x,.118,.162)*taper(y,.020,.064)
+    return np.column_stack((x,y+shift))
 
 def background(plan,base,top=.15):
     # Near-wall levels follow the actual hull then expand into open water.

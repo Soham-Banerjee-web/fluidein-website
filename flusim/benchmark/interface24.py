@@ -23,7 +23,12 @@ def generate(case,points,faces,limit):
                               'Mesh.MeshSizeExtendFromBoundary':0,'Mesh.MeshSizeFromPoints':0,
                               'Mesh.MeshSizeFromCurvature':0,'Mesh.Renumber':0,
                               'General.NumThreads':2}.items():gmsh.option.setNumber(key,value)
-        report={'backend':variant,'inputVertices':len(points),'inputFaces':len(faces),
+        core=os.environ.get('GMSH32_CORE')
+        if core:
+            if core!='bounded-fine' or variant!='limited':raise ValueError('Unsupported Gmsh diagnostic')
+            gmsh.option.setNumber('Mesh.MeshSizeMax',.18)
+            gmsh.option.setNumber('Mesh.OptimizeThreshold',.45)
+        report={'coreTrial':core,'backend':variant,'inputVertices':len(points),'inputFaces':len(faces),
                 'status':'generating','fullVehicle':False}
         def save():
             report['elapsedSeconds']=time.monotonic()-start

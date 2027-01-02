@@ -40,11 +40,10 @@ jobs:
       max-parallel: 5
       matrix:
         include:
-          - {surface: junction, angle: 0, spacing: 0.004, moving: 1, plan: graded}
-          - {surface: junction, angle: 0, spacing: 0.004, moving: 1, plan: balanced}
-          - {surface: junction, angle: 0, spacing: 0.004, moving: 1, plan: close}
-          - {surface: junction, angle: 5, spacing: 0.004, moving: 0, plan: balanced}
-          - {surface: junction, angle: -5, spacing: 0.004, moving: 0, plan: balanced}
+          - {surface: junction, angle: 5, spacing: 0.004, moving: 0, plan: close}
+          - {surface: junction, angle: -5, spacing: 0.004, moving: 0, plan: close}
+          - {surface: junction, angle: 5, spacing: 0.004, moving: 0, plan: aligned}
+          - {surface: junction, angle: -5, spacing: 0.004, moving: 0, plan: aligned}
     env:
       PLAN32: ${{ matrix.plan }}
       SEARCH_MODE: ${{ matrix.search || 'fine' }}
@@ -66,8 +65,10 @@ jobs:
           if [[ "$SURFACE" == elevator ]]; then python3 -m pip install --user --break-system-packages --index-url https://download.pytorch.org/whl/cpu torch==2.7.1; fi
           OPENBLAS_NUM_THREADS=1 python3 -B overset31.py "$ANGLE" "$SPACING" "$MOVING"
           docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd fin30; checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh; grep -q "^Mesh OK" log.mesh; cp system/controlDict /tmp/original; foamDictionary system/controlDict -entry endTime -set 0.0001; overPimpleDyMFoam 2>&1 | tee log.prefix; cp /tmp/original system/controlDict; if test -d postProcessing; then mv postProcessing firstStepLoads; fi'
+          python3 mask32.py 0.0001 && true || { python3 prefix31.py; exit 1; }
           python3 prefix31.py
           docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd fin30; overPimpleDyMFoam 2>&1 | tee log.solve'
+          python3 mask32.py 0.0032
           python3 audit31.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -82,4 +83,49 @@ jobs:
             flusim/benchmark/fin30/0.0001/interpolatedCells
             flusim/benchmark/fin30/0.0032/cellMask
             flusim/benchmark/fin30/0.0032/interpolatedCells
+          retention-days: 7
+  gmsh-pilot:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [limited]
+    env:
+      GMSH32_CORE: bounded-fine
+      GMSH31: ${{ matrix.method }}
+      MESH24_BACKEND: gmsh
+      MESH26_REPAIR: 1
+      MESH25_TRANSITION: 1
+      OPENBLAS_NUM_THREADS: 1
+      FLOW: tow-15
+      GRID: standard
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Compare bounded Gmsh generators on locked foil
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libglu1-mesa
+          python3 -m pip install --user --break-system-packages gmsh==4.14.1 numpy==2.2.6 scipy==1.15.3
+          python3 -B adaptive17.py make aligned-double
+          python3 -B fixture20.py sweepCase foil
+          timeout -k 30s 1800s python3 -u -B conforming20.py generate sweepCase hybrid standard >sweepCase/log.alternativeGenerate 2>&1 || { rc=$?; tail -25 sweepCase/log.alternativeGenerate; exit "$rc"; }
+          RUN=steady17-import20-hybrid24 bash docker13.sh
+          python3 -B conforming20.py patch sweepCase
+          RUN=steady17-check24-hybrid bash docker13.sh
+          python3 -B conforming20.py seal sweepCase
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostic32-gmsh-${{ matrix.method }}
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
           retention-days: 7

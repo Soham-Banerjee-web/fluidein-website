@@ -73,6 +73,10 @@ def mesh(root,angle,step,plan=None,moving=False):
         ax,ay,Z=overlap32.axes(plan)
         X,Y=len(ax)-1,len(ay)-1
         xy=np.array(list(product(ax,ay)))
+        if plan=='aligned':
+            xy=overlap32.align(xy,angle)
+            if np.min(np.diff(xy[:,1].reshape(X+1,Y+1),axis=1))<=0:
+                raise ValueError('Folded tangential grid')
         bottom=hull(xy+pivot[:2])-pivot[2]
         z=overlap32.background(plan,bottom)
         p=np.column_stack((np.repeat(xy,Z+1,axis=0),z.ravel()))
