@@ -1,0 +1,97 @@
+"""Recompute each isolated junction result before allowing the hybrid mesh gate."""
+from pathlib import Path
+import json, math, re, sys
+
+EXPECTED={(-5,False),(0,True),(5,False)}
+PLAN='root24'
+STEPS=32
+
+def require(ok,why):
+    if not ok:raise ValueError(why)
+
+def read(p):
+    return json.loads(p.read_text())
+
+def check_case(d):
+    import audit31,prefix31,mask32
+    p=read(d/'pilot.json')
+    f=p['frame']
+    require(p['surface']=='junction' and p['plan']==PLAN and p['steps']==STEPS and
+            type(p['moving']) is bool and (p['angle'],p['moving']) in EXPECTED,'Wrong test or model')
+    require(p['vehicleQualified'] is False and f['hingeSource']=='condition.json/hinges/part_rudder'
+            and f['axis']==[0,0,1] and f['inflow']==[-1.5,0,0] and f['speed']==1.5
+            and min(f['rho'],f['nu'],f['neutralStlClearanceM'])>0,'Inconsistent benchmark metadata')
+    require(len(f['hingeLocalM'])==len(f['hingeBodyM'])==len(f['meshOriginBodyM'])==3 and
+            all(math.isclose(u+v,w,abs_tol=1e-10) for u,v,w in zip(
+                f['hingeLocalM'],f['meshOriginBodyM'],f['hingeBodyM'])),'Inconsistent hinge coordinates')
+    g=read(d/'physical32.json')
+    clear=g['initialToEndClearanceM']
+    require(g['plan']==PLAN and g['frame']==f and g['solidWallMoved'] is False and
+            g['volume']['invalid']==0 and g['volume']['cells']==p['cells']-p['backgroundCells']
+            and g['fringeColumns']*6==g['volume']['cells'] and g['radialLayers']==6 and
+            len(clear)==(3 if p['moving'] else 1) and all(math.isfinite(x) and x>=.002 for x in clear),
+            'Missing physical clearance or invalid volume')
+    native=(d/'log.mesh').read_text()
+    require(re.search(r'(?m)^Mesh OK\.\s*$',native) and not re.search(r'Failed \d+ mesh checks|FOAM FATAL',native)
+            and int(re.search(r'(?m)^\s*cells:\s*(\d+)',native)[1])==p['cells'],'Native mesh check failed')
+    # Observations must have been present at the time of the original job.
+    for path,key in [('preflight31','firstStepPassed'),('mask32-prefix','allPassed'),('mask32','allPassed'),('audit31','extendedPassed')]:
+        require(read(d/(path+'.json'))[key] is True,'Original job rejected '+path)
+    prefix31.parse(d)
+    mask32.scan(d,True)
+    rows=mask32.scan(d)['rows']
+    audit31.audit(d)
+    q=read(d/'audit31.json')
+    require(len(rows)==STEPS and all(r['shellColumns']==g['fringeColumns'] and r['passed'] for r in rows),
+            'Incomplete overlap history')
+    return dict(angle=p['angle'],moving=p['moving'],plan=PLAN,model=f,steps=len(rows),cells=p['cells'],
+                minClearanceMM=1000*min(clear),minLiveGapLayers=min(r['minLiveGapLayers'] for r in rows),
+                minSolvedGapLayers=min(r['minSolvedGapLayers'] for r in rows),
+                maxCutOuterCells=max(r['cutOuterCells'] for r in rows),
+                minBackgroundTransfers=min(r['backgroundReceivers'] for r in rows),
+                minShellTransfers=min(r['shellReceivers'] for r in rows),
+                maxAbsGlobalContinuity=max(map(abs,q['globalContinuity'])),
+                jump={k:v['relativePeakJump'] for k,v in q['traces'].items()},
+                startupPassed=True,performanceQualified=False)
+
+def complete(rows):
+    return (len(rows)==len(EXPECTED) and
+            {(r['angle'],r['moving']) for r in rows if r['startupPassed'] is True and
+              r['steps']==STEPS and r['plan']==PLAN}==EXPECTED and
+            all(r['model']==rows[0]['model'] for r in rows))
+
+def overlap(root,out):
+    rows=[];issues=[]
+    for p in sorted(root.rglob('pilot.json')):
+        try:rows.append(check_case(p.parent))
+        except (Exception,SystemExit) as e:issues.append([p.parent.name,str(e) or type(e).__name__])
+    ok=complete(rows) and not issues
+    result=dict(junctionStartupPassed=ok,results=rows,issues=issues,
+                missing=sorted(EXPECTED-{(r['angle'],r['moving']) for r in rows}),
+                allowFullMeshCommissioning=False,allowFullAuvSolver=False,
+                scope='Only a 3.2 ms laminar startup. No donor-weight, mesh, time or experimental convergence claim.')
+    out.write_text(json.dumps(result,indent=2,allow_nan=False))
+    if not ok:raise SystemExit('HOLD: missing or rejected junction evidence')
+    return result
+
+def combine(root,proof,out):
+    import gate30
+    # Never let an incomplete intermediate report grant permission to commission.
+    base=out.with_name('baseline-only.json')
+    try:gate30.review(root,base)
+    except SystemExit:pass
+    q=read(base)
+    report=read(proof) if proof.is_file() else {}
+    q['junctionStartupPassed']=bool(report.get('junctionStartupPassed') is True and
+        not report.get('issues') and complete(report.get('results',[])))
+    q['allowFullMeshCommissioning']=bool(q['junctionStartupPassed'] and q['allowFullMeshCommissioning']
+        and q['isolatedPilots']['overset'] and q['selectedBackend'] in ('tetgen-160','tetgen-160-doubleY'))
+    q['allowFullAuvSolver']=False
+    q['scope']='Component tests, live junction, native tutorial and an independently qualified hybrid builder are all required before full mesh commissioning.'
+    out.write_text(json.dumps(q,indent=2,allow_nan=False))
+    if not q['allowFullMeshCommissioning']:raise SystemExit('HOLD: commissioning prerequisites incomplete')
+
+if __name__=='__main__':
+    action,*args=sys.argv[1:]
+    {'overlap':overlap,'combine':combine}[action](*map(Path,args))
+
