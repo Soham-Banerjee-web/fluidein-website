@@ -12,6 +12,7 @@ jobs:
       replay: ${{ steps.route.outputs.replay }}
       base34: ${{ steps.route.outputs.base34 }}
       angles: ${{ steps.route.outputs.angles }}
+      long35: ${{ steps.route.outputs.long35 }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -36,6 +37,10 @@ jobs:
           python3 -B test_adaptive32.py
           python3 -B test_adaptive33.py
           python3 -B test_adaptive34.py
+          python3 -m py_compile freeze35.py grid35.py case35.py audit35.py review35.py
+          bash -n build35.sh
+          bash -n run35.sh
+          python3 -B test_adaptive35.py
           python3 -B verify34.py
           bash -n stencil33.sh
           python3 -m py_compile accuracy34.py motioncheck34.py pose34.py standOff34.py proof34.py patch34.py layers34.py compare34.py collar34.py trace34.py elevator34.py margin33.py pairs33.py focus33.py bridge33.py represent33.py stencil33.py
@@ -46,9 +51,11 @@ jobs:
           import json, os, re
           message=json.load(open(os.environ['GITHUB_EVENT_PATH']))['head_commit']['message']
           replay=re.search(r'\[audit32:(\d+)\]',message)
+          long=re.search(r'\[commission35:(\d+)\]',message)
+          if '[commission35' in message and not long:raise ValueError('Specify the full-stroke evidence run')
           poses=re.search(r'\[poses34:(\d+):(\d+)(?::(0|-?0\.092|-?5))?\]',message)
           if '[poses34' in message and not poses:raise ValueError('Use [poses34:standardRun:neutralRun]')
-          mode=('repeat35' if '[repeat35]' in message else 'build35' if '[build35]' in message else 'freeze35' if '[freeze35]' in message else 'poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('suite35' if '[suite35]' in message else 'build35' if '[build35]' in message else 'freeze35' if '[freeze35]' in message else 'poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -56,6 +63,7 @@ jobs:
           if mode=='audit' and not replay:raise ValueError('Missing run ID')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               print('mode='+mode,file=f)
+              print('long35='+(long.group(1) if long else ''),file=f)
               angles=[poses.group(3)] if poses and poses.group(3) else ['-0.092','0.092','-5','5']
               print('angles='+json.dumps(angles),file=f)
               print('base34='+(poses.group(1) if poses else os.environ['GITHUB_RUN_ID']),file=f)
@@ -106,13 +114,13 @@ jobs:
           retention-days: 7
   mesh33:
     needs: checks
-    if: contains(fromJSON('["all33","mesh33","commission","replay33","pairs33","band33","weights33","compare34","trace34","collar34","adaptive34"]'), needs.checks.outputs.mode)
+    if: contains(fromJSON('["all33","mesh33","commission","replay33","pairs33","band33","weights33","compare34","trace34","collar34","adaptive34","suite35","freeze35"]'), needs.checks.outputs.mode)
     runs-on: ubuntu-24.04
     timeout-minutes: 28
     strategy:
       fail-fast: false
       matrix:
-        design: ${{ contains(fromJSON('["pairs33","band33","weights33","compare34","trace34","collar34","adaptive34"]'), needs.checks.outputs.mode) && fromJSON('["standard"]') || fromJSON('["standard","dense"]') }}
+        design: ${{ contains(fromJSON('["pairs33","band33","weights33","compare34","trace34","collar34","adaptive34","suite35","freeze35"]'), needs.checks.outputs.mode) && fromJSON('["standard"]') || fromJSON('["standard","dense"]') }}
     defaults:
       run:
         working-directory: flusim/benchmark
@@ -149,10 +157,10 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Preserve standard benchmark grid for the isolated native stencil check
-        if: success() && matrix.design == 'standard' && contains(fromJSON('["replay33","all33","commission","pairs33","band33","weights33","compare34","trace34","collar34","adaptive34"]'), needs.checks.outputs.mode)
+        if: success() && matrix.design == 'standard' && contains(fromJSON('["replay33","all33","commission","pairs33","band33","weights33","compare34","trace34","collar34","adaptive34","suite35","freeze35"]'), needs.checks.outputs.mode)
         run: tar -cf /tmp/standard33.tar vehicle33/constant/polyMesh vehicle33/0 vehicle33/system vehicle33/assembly33.json
       - uses: actions/upload-artifact@v4
-        if: success() && matrix.design == 'standard' && contains(fromJSON('["replay33","all33","commission","pairs33","band33","weights33","compare34","trace34","collar34","adaptive34"]'), needs.checks.outputs.mode)
+        if: success() && matrix.design == 'standard' && contains(fromJSON('["replay33","all33","commission","pairs33","band33","weights33","compare34","trace34","collar34","adaptive34","suite35","freeze35"]'), needs.checks.outputs.mode)
         with:
           name: standard33-grid
           path: /tmp/standard33.tar
@@ -229,9 +237,9 @@ jobs:
             flusim/benchmark/vehicle33/trials/*/status
             flusim/benchmark/vehicle33/trials/*/fvSchemes
           retention-days: 7
-  repeat35:
-    needs: checks
-    if: needs.checks.outputs.mode == 'repeat35'
+  motion35:
+    needs: [checks, instrument35, freeze35]
+    if: needs.checks.outputs.mode == 'suite35' || needs.checks.outputs.mode == 'commission'
     runs-on: ubuntu-24.04
     timeout-minutes: 95
     defaults:
@@ -239,11 +247,30 @@ jobs:
         working-directory: flusim/benchmark
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 14
       matrix:
         include:
-          - {part: port, stage: repeat, refine: 1}
+          - {part: rudder, stage: sweep, refine: 1}
+          - {part: rudder, stage: flow, refine: 1}
+          - {part: elevator, stage: sweep, refine: 1}
+          - {part: elevator, stage: flow, refine: 1}
+          - {part: port, stage: sweep, refine: 1}
+          - {part: port, stage: flow, refine: 1}
+          - {part: starboard, stage: sweep, refine: 1}
+          - {part: starboard, stage: flow, refine: 1}
+          - {part: aileron, stage: sweep, refine: 1}
+          - {part: aileron, stage: flow, refine: 1}
+          - {part: combined, stage: sweep, refine: 1}
+          - {part: combined, stage: flow, refine: 1}
+          - {part: reversal, stage: sweep, refine: 1}
+          - {part: reversal, stage: flow, refine: 1}
+          - {part: rudder, stage: fixed, refine: 1}
+          - {part: rudder, stage: deflected, refine: 1}
+          - {part: elevator, stage: deflected, refine: 1}
+          - {part: port, stage: deflected, refine: 1}
+          - {part: starboard, stage: deflected, refine: 1}
           - {part: rudder, stage: repeat, refine: 1}
+          - {part: port, stage: repeat, refine: 1}
     env:
       MODE35: ${{ matrix.stage }}
       PART35: ${{ matrix.part }}
@@ -258,13 +285,13 @@ jobs:
         with:
           name: neutral35
           github-token: ${{ github.token }}
-          run-id: 53297928254
+          run-id: ${{ github.run_id }}
           path: flusim/benchmark/frozen35
       - uses: actions/download-artifact@v4
         with:
           name: track35
           github-token: ${{ github.token }}
-          run-id: 53299815545
+          run-id: ${{ github.run_id }}
           path: flusim/benchmark
       - name: Build local commissioning domain and hinge motion
         run: |
@@ -291,9 +318,51 @@ jobs:
             flusim/benchmark/moving35/system/
             flusim/benchmark/moving35/constant/dynamicMeshDict
             flusim/benchmark/moving35/postProcessing/
+  review35:
+    outputs:
+      eligible: ${{ steps.replay.outputs.eligible }}
+    needs: [checks, motion35]
+    if: always() && (needs.checks.outputs.mode == 'suite35' || needs.checks.outputs.mode == 'commission')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result35-*
+          path: flusim/benchmark/results35
+      - name: Include complete loaded strokes from the specified same-repository run
+        if: needs.checks.outputs.mode == 'commission' && needs.checks.outputs.long35 != ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: result35-*-stroke-1
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.checks.outputs.long35 }}
+          path: flusim/benchmark/results35
+      - name: Recheck every raw history and require all control tests
+        id: replay
+        run: |
+          python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
+          python3 -B review35.py results35
+          test "${{ needs.motion35.result }}" = success
+          if [[ "${{ needs.checks.outputs.mode }}" == commission ]]; then
+            python3 -c 'from gate32 import read,require,Path; require(read(Path("review35.json"))["allowFullCommissioning"],"Full loaded motion has not been qualified")'
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motion-review35
+          path: flusim/benchmark/review35.json
+          if-no-files-found: error
   instrument35:
     needs: checks
-    if: needs.checks.outputs.mode == 'build35'
+    if: contains(fromJSON('["build35","suite35","commission"]'), needs.checks.outputs.mode)
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     defaults:
@@ -314,8 +383,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   freeze35:
-    needs: checks
-    if: needs.checks.outputs.mode == 'freeze35'
+    needs: [checks, mesh33, commission34]
+    if: contains(fromJSON('["freeze35","suite35","commission"]'), needs.checks.outputs.mode)
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     defaults:
@@ -334,13 +403,13 @@ jobs:
         with:
           name: standard33-grid
           github-token: ${{ github.token }}
-          run-id: 53282148322
+          run-id: ${{ github.run_id }}
           path: /tmp
       - uses: actions/download-artifact@v4
         with:
           name: commissioning34
           github-token: ${{ github.token }}
-          run-id: 53291328314
+          run-id: ${{ github.run_id }}
           path: flusim/benchmark/neutral34
       - name: Seal the neutral mesh and hinges for commissioning
         run: |
@@ -429,7 +498,7 @@ jobs:
     if: >-
       always() && needs.checks.result == 'success' &&
       needs.mesh33.result == 'success' &&
-      contains(fromJSON('["trace34","collar34","compare34","adaptive34","commission"]'), needs.checks.outputs.mode)
+      contains(fromJSON('["trace34","collar34","compare34","adaptive34","commission","suite35","freeze35"]'), needs.checks.outputs.mode)
     runs-on: ubuntu-24.04
     timeout-minutes: 28
     defaults:
@@ -452,7 +521,7 @@ jobs:
           tar -xf /tmp/standard33.tar
           mode="${{ needs.checks.outputs.mode }}"
           case "$mode" in
-            commission|adaptive34) mode=compare34 ;;
+            commission|adaptive34|suite35|freeze35) mode=compare34 ;;
           esac
           export OPENBLAS_NUM_THREADS=1 FLOW=tow-15 GRID=standard
           python3 -B adaptive17.py make aligned-double
@@ -1160,8 +1229,9 @@ jobs:
       needs.native-overset.result == 'success' && needs.fin-pilot.result == 'success' &&
       needs.junction32.result == 'success' && needs.overlap-review.result == 'success' &&
       needs.walls33.result == 'success' && needs.controls33.result == 'success' && needs.mesh33.result == 'success' && needs.review33.result == 'success' &&
-      needs.commission34.result == 'success'
-    needs: [checks, walls33, controls33, mesh33, review33, commission34, isolated-review, structured-components, fixed-fixtures, native-overset, fin-pilot, junction32, overlap-review]
+      needs.commission34.result == 'success' && needs.review35.result == 'success' &&
+      needs.review35.outputs.eligible == 'true'
+    needs: [checks, walls33, controls33, mesh33, review33, commission34, review35, isolated-review, structured-components, fixed-fixtures, native-overset, fin-pilot, junction32, overlap-review]
     runs-on: ubuntu-24.04
     defaults:
       run:
