@@ -47,6 +47,13 @@ def prepare(case,mode,grid):
         if mode=='hybrid':
             import remesh22
             target=(.022 if name=='hull' else .012)/2**(.5*levels)
+            if os.environ.get('MESH25_METRIC')=='1':
+                import metric25
+                first=meta['mesh']['wallPlan13']['patches'][name]['firstLayerM']
+                plan=metric25.size(p,f,first,target,int(.85*meta['mesh']['cellLimit']))
+                dump(case/('metric25-'+name+'.json'),plan)
+                need(plan['feasible'],'Fixed geometry wall-resolved metric exceeds prism budget; no geometry rescaling')
+                target=plan['targetM']
             p,f,r,normal=remesh22.remesh(p,f,target,normals=s.normals(p,f));repair['surfaceRemesh']=r
         else:p,f=s.subdivide(p,f,levels)
         holes.append(s.seed(p,f))
@@ -67,7 +74,10 @@ def prepare(case,mode,grid):
         columns=None;layer_audit={}
         if mode=='hybrid':
             import layer23,numpy as np
-            coords,hh,layer_audit=layer23.construct(p,f,normal,first,layers,cap,growth)
+            if os.environ.get('MESH25_METRIC')=='1':
+                import metric25
+                coords,hh,layer_audit=metric25.layers(p,f,normal,first,layers,cap,growth)
+            else:coords,hh,layer_audit=layer23.construct(p,f,normal,first,layers,cap,growth)
             layers=len(coords)-1
             heights=hh.mean(axis=1).tolist()
             columns=coords.tolist()
@@ -121,7 +131,9 @@ def generate(case,mode,grid):
     dump(case/'geometry20.json',rows)
     # -Y on hybrid preserves every prism/tetra interface node and triangle.
     opts='-pq1.4/10a'+str(limit)+'S1500000'+('Y' if mode=='hybrid' else '')
+    if os.environ.get('MESH25_NOOPT')=='1':opts+='O0/0/0'
     backend=os.environ.get('MESH24_BACKEND','tetgen')
+    dump(case/'mesher25.json',dict(backend=backend,tetgenOptions=opts,metricEnabled=os.environ.get('MESH25_METRIC')=='1',internalOptimizationDisabled=os.environ.get('MESH25_NOOPT')=='1'))
     if backend=='gmsh':
         import interface24
         pts,tet,boundary=interface24.generate(case,p,faces,limit)
@@ -145,6 +157,14 @@ def generate(case,mode,grid):
     pts,tet,repair=construction22.repair_box_corners(pts,tet,boundary,include_walls=(mode=='tetra'))
     repair['fvProxyBefore']=before;repair['fvProxyAfter']=fv22.evaluate(pts,tet)
     dump(case/'construction22.json',repair)
+    if mode=='hybrid' and os.environ.get('MESH25_TRANSITION')=='1':
+        import transition25
+        proposed,tr=transition25.improve(pts,tet,boundary,shells)
+        base=fv22.evaluate(pts,tet);trial=fv22.evaluate(proposed,tet)
+        good=all(trial[k]<=base[k] for k in keys)
+        if good:pts=proposed
+        tr.update(accepted=good,coreProxyBefore=base,coreProxyAfter=trial)
+        dump(case/'transition25.json',tr)
     names={1:(2,'inlet'),2:(2,'outlet'),3:(2,'farField'),100:(3,'fluid')}
     names.update({marker:(2,name) for name,(marker,*_) in shells.items()})
     elems=[]

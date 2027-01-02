@@ -1,0 +1,7 @@
+# Adaptive25 commissioning
+- Retain Adaptive24 Gmsh runs, no cancellation or duplicate Gmsh launch.
+- Repeat all 14 failed flat coupons with capped ratio (periodic 16, open 8) and a one-panel conforming hex guard ring for open prism panels. Local coupon span changes; the results are not same-domain convergence evidence. Six curved coupons at 0.1, 0.25, 0.5 rad.
+- Actual geometry metric budget rejects infeasible wall-resolved mesh plans before remeshing. Never rescale physical geometry or silently change first-layer height. Component/patch consistent termination is a conservative fallback, not an arbitrary local hanging prism termination.
+- Same foil PLC TetGen 1.5 and 1.6 test with -O0/0/0 (all optimization operations/iterations zero). Boundary nodes remain fixed; signed tetra volumes and core proxy must not regress; transition audit requires core normal height / outer prism height in [0.5,4] before commissioning.
+- Separate wall-law DNS screening and steady SST channel pilot at Re_tau 550 and 1000, target y+ 30 and 50, with two wall conditions. Accept profile NRMSE <=5%, wall shear relative error <=5%, gradient drift <=0.5%; grid and external separated-flow validation still necessary. No wall-function substitution into AUV model.
+- Only a successful isolated review may unlock a real commissioning mesh; native topology, geometry, determinant, coverage, and transition gates remain mandatory before any solver jobs.
