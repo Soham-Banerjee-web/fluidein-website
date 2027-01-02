@@ -239,6 +239,15 @@ def review(root,extended=False):
                 i=int(np.argmax(table['co'][j::6])*6+j)
                 flow['coPeaks'][name]=dict(parentCell=int(ids[int(table['cell'][i])]),**{k:float(v[i]) for k,v in table.items()})
             flow['maxCo']=max(flow['maxCo'],float(table['co'].max()))
+            # The pinned solver prints the next Courant value before stepping.
+            # Check the factor against every overlapping record before using
+            # a terminal estimate. Never replace a larger solver value.
+            observed=np.array([float(x) for x in re.findall(r'Courant Number mean: .*?max:\s+(\S+)',log)])
+            projected=2*table['co'].reshape(n,6)[:,1::2].max(axis=1)
+            require(len(observed)==n+1 and np.allclose(observed[2:],projected[:-1],rtol=1e-8,atol=1e-12),
+                    'Native Courant operator does not match the step log')
+            flow['terminalCourantCheck']=float(projected[-1])
+            flow['maxCo']=max(flow['maxCo'],float(projected[-1]))
         test('timeStep',flow['maxCo']<=LIMITS['co'] and out['peakMeshCo']<=LIMITS['meshCo'])
         require(all(min(a[k])>0 for k in ('throughput','interfaceAbs','momScale')),'Empty flow/momentum histories')
         for tag,num,den in [('external','externalNet','throughput'),('interface','interfaceNet','interfaceAbs'),

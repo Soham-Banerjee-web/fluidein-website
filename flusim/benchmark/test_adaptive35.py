@@ -96,6 +96,9 @@ class Quality(unittest.TestCase):
             log+='Solving for '+k+', Initial residual = .1, Final residual = 5e-9, No Iterations 1\n'
         self.assertTrue(numerical(log,1,nonorthogonal=2)['linearTolerancesMet'])
         with self.assertRaises(ValueError):numerical(log,1)
+        with self.assertRaises(ValueError):numerical(log,1,nonorthogonal=5)
+        extended=log+log[log.index('Solving for p,'):]
+        self.assertTrue(numerical(extended,1,nonorthogonal=5)['linearTolerancesMet'])
         with self.assertRaises(ValueError):numerical(log.rsplit('Solving',1)[0],1,nonorthogonal=2)
         failed=log.replace('Final residual = 5e-9','Final residual = .01',1)
         self.assertFalse(numerical(failed,1,nonorthogonal=2)['linearTolerancesMet'])
