@@ -10,6 +10,7 @@ jobs:
     outputs:
       mode: ${{ steps.route.outputs.mode }}
       replay: ${{ steps.route.outputs.replay }}
+      base34: ${{ steps.route.outputs.base34 }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -35,7 +36,7 @@ jobs:
           python3 -B test_adaptive33.py
           python3 -B test_adaptive34.py
           bash -n stencil33.sh
-          python3 -m py_compile standOff34.py proof34.py patch34.py layers34.py compare34.py collar34.py trace34.py elevator34.py margin33.py pairs33.py focus33.py bridge33.py represent33.py stencil33.py
+          python3 -m py_compile pose34.py standOff34.py proof34.py patch34.py layers34.py compare34.py collar34.py trace34.py elevator34.py margin33.py pairs33.py focus33.py bridge33.py represent33.py stencil33.py
       - name: Isolate mesh diagnostics from full commissioning
         id: route
         run: |
@@ -43,7 +44,9 @@ jobs:
           import json, os, re
           message=json.load(open(os.environ['GITHUB_EVENT_PATH']))['head_commit']['message']
           replay=re.search(r'\[audit32:(\d+)\]',message)
-          mode=('probe34' if '[probe34]' in message else 'adaptive34' if '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          poses=re.search(r'\[poses34:(\d+):(\d+)\]',message)
+          if '[poses34' in message and not poses:raise ValueError('Use [poses34:standardRun:neutralRun]')
+          mode=('poses34' if poses else 'probe34' if '[probe34]' in message else 'adaptive34' if '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -51,7 +54,8 @@ jobs:
           if mode=='audit' and not replay:raise ValueError('Missing run ID')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               print('mode='+mode,file=f)
-              print('replay='+(replay.group(1) if replay else os.environ['GITHUB_RUN_ID']),file=f)
+              print('base34='+(poses.group(1) if poses else os.environ['GITHUB_RUN_ID']),file=f)
+              print('replay='+(poses.group(2) if poses else replay.group(1) if replay else os.environ['GITHUB_RUN_ID']),file=f)
           PY
   representation33:
     if: needs.checks.outputs.mode == 'surfaces33'
@@ -221,6 +225,64 @@ jobs:
             flusim/benchmark/vehicle33/trials/*/status
             flusim/benchmark/vehicle33/trials/*/fvSchemes
           retention-days: 7
+  poses34:
+    needs: checks
+    if: needs.checks.outputs.mode == 'poses34'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        angle: ["-0.092","0.092","-5","5"]
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    env:
+      FLOW: tow-15
+      GRID: standard
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: standard33-grid
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.checks.outputs.base34 }}
+          path: /tmp
+      - uses: actions/download-artifact@v4
+        with:
+          name: commissioning34
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.checks.outputs.replay }}
+          path: flusim/benchmark/neutral34
+      - name: Reproduce the neutral mesh then sample the rigid pose without advancing time
+        run: |
+          python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
+          tar -xf /tmp/standard33.tar
+          python3 -B adaptive17.py make aligned-double
+          python3 -u -B pose34.py "${{ matrix.angle }}"
+            docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd vehicle33; checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh'
+          python3 -B mesh33.py review
+          mkdir -p vehicle33/compare/{inverse,volume}
+          docker run --rm -e TRIAL33=compare34 --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
+          python3 -u -B compare34.py compare34
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pose34-${{ matrix.angle }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/vehicle33/*.json
+            flusim/benchmark/vehicle33/log.mesh
+            flusim/benchmark/vehicle33/compare/*/*.json
+            flusim/benchmark/vehicle33/compare/*/*.csv
+            flusim/benchmark/vehicle33/compare/*/native33.*
+            flusim/benchmark/vehicle33/compare/*/log.*
+            flusim/benchmark/vehicle33/compare/*/status
+            flusim/benchmark/vehicle33/compare/*/fvSchemes
   commission34:
     needs: [checks, mesh33]
     if: >-

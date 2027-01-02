@@ -46,6 +46,8 @@ class TestAdaptive34(unittest.TestCase):
             q=trace34.trace(x,f,controls,data,mask,d)
             self.assertEqual(q['brokenFaces'],0)
             self.assertEqual(q['parts']['foil']['secondWithoutCandidate'],1)
+            with (d/'uncoveredRings34.csv').open() as file:rows=list(csv.DictReader(file))
+            self.assertEqual([(int(r['layer']),int(r['cell'])) for r in rows],[(2,5)])
 
     def test_inactive_containing_cell_rejected(self):
         unit=donor33.UNIT.astype(float)
@@ -97,6 +99,73 @@ class TestAdaptive34(unittest.TestCase):
             self.assertFalse(proof34.proof(table,q,mask,hits)['complete'])
         hits[two[0]]=-2
         with self.assertRaises(ValueError):proof34.proof(table,q,mask,hits)
+
+    def test_whole_cell_clearance_and_fixed_wall(self):
+        import standOff34
+        # Only one corner crosses a high voxel. At the cell centre the
+        # envelope is flat. An ordinary centre test would silently pass.
+        y=np.zeros((4,4,3))
+        y[:,:,:2]=np.array([[-.814,-.002],[-.810,-.002],[-.810,.002],[-.814,.002]])[:,None]
+        y[:,:,2]=np.array([.114,.110,.106,.102])
+        f=np.array([[0,1,2,3]])
+        top=np.zeros((1200,1000))
+        i,j=np.floor((y[0,-1,:2]-standOff34.ORIGIN[:2])/standOff34.DX).astype(int)
+        top[i,j]=.103
+        ids,s=standOff34.deficits(y,f,1,top,0.)
+        self.assertEqual(ids.tolist(),[2])
+        self.assertEqual(s[:,0].tolist(),[0.]*4)
+        self.assertAlmostEqual(float(s.max()),.001)
+        from unittest.mock import patch
+        with patch('standOff34.hull_envelope',return_value=top):
+            revised,info=standOff34.refit('part_rudder',y,f,(None,None),collar34.adjacency(f))
+            self.assertTrue(np.array_equal(revised[:,0],y[:,0]))
+            self.assertEqual(info['guardedCells'],1)
+            self.assertFalse(len(standOff34.deficits(revised,f,1,top,0.)[0]))
+            top[i,j]=.116
+            with self.assertRaises(ValueError):
+                standOff34.refit('part_rudder',y,f,(None,None),collar34.adjacency(f))
+
+    def test_isolated_interface_and_shifted_interpolation(self):
+        import proof34
+        v,f=hull33.ring_grid(2,2)
+        n=len(f)*7
+        key='part_elevator'
+        q={'cells':n+4,'meshSha256':'synthetic','ranges':{'hull':[0,n],key:[n,n+4]}}
+        x=(v[:,None]-1)*(np.arange(8)[None,:,None]*.1+1.)
+        face=np.array([[0,1,2,3]])
+        y=np.zeros((4,5,3))
+        y[:,:,:2]=np.array([[0,0],[1,0],[1,1],[0,1]])[:,None]
+        y[:,:,2]=np.arange(5)
+        table={'hull':(x,f,{'cells':n,'radialLayers':7}),key:(y,face,{'radialLayers':4})}
+        mask=np.zeros(n+4,int);mask[3]=2
+        hits=np.full(n+4,-2)
+        _,_,one,two=trace34.rings(mask[:n]==2,trace34.adj4(f),7)
+        mask[one]=1;mask[-1]=1
+        hits[np.r_[one,two]]=n;hits[-2:]=0
+        # An isolated result cannot stand in for an assembled report.
+        with self.assertRaises(ValueError):proof34.proof(table,q,mask,hits)
+        self.assertTrue(proof34.proof(table,q,mask,hits,pair=key)['complete'])
+        mask[-1]=2;mask[-2]=1
+        with tempfile.TemporaryDirectory() as temp:
+            result=proof34.proof(table,q,mask,hits,Path(temp),pair=key)
+            self.assertFalse(result['complete'])
+            with open(Path(temp)/'nativeFailures34.csv') as stream: rows=list(csv.DictReader(stream))
+            self.assertEqual([(int(r['cell']),int(r['wrongType']),int(r['missingSolved'])) for r in rows],
+                             [(n+3,1,0),(n+2,1,0)])
+
+    def test_affine_reproduction_and_receiver_completeness(self):
+        import accuracy34
+        y=np.zeros((4,4,3))
+        y[:,:,:2]=np.array([[0,0],[1,0],[1,1],[0,1]])[:,None]
+        y[:,:,2]=np.arange(4)
+        f=np.array([[0,1,2,3]])
+        table={'toy':(y,f,{})}
+        meta={'meshSha256':'toy','ranges':{'toy':[0,3]}}
+        mask=np.array([0,1,0]);hits=np.array([-1,0,-1])
+        def evaluate(lines):return accuracy34.assess(table,meta,mask,hits,lines)['allRows']
+        self.assertAlmostEqual(evaluate(['1 0 .5 2 .5'])['rmsMm'],0.)
+        self.assertAlmostEqual(evaluate(['1 0 .75 2 .25'])['rmsMm'],500.)
+        with self.assertRaises(ValueError):evaluate(['1 0 .5 2 .5']*2)
 
     def test_elevator_point_inside_face(self):
         v=np.array([[0,0,0],[1.,0,.2],[1.,1.,.3],[0.,1.,0.]])

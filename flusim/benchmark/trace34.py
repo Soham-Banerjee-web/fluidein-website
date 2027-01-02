@@ -73,6 +73,13 @@ def trace(x,f,controls,stages,mask,directory):
             for left,right,l,r in zip(i,j,pos(i),pos(j)):
                 out.writerow([name,left,right,*l,*r,counts[right],mask[right],int(inward[right]),int(outward[right])])
             breaks+=len(i)
+    with open(directory/'uncoveredRings34.csv','w',newline='') as stream:
+        out=csv.writer(stream)
+        out.writerow(['component','layer','cell','x_m','y_m','z_m','nativeDonorCount','finalType'])
+        for layer,ring in enumerate((first,second),1):
+            missing=ring[blocked[ring]]
+            for tag,i,xyz in zip(part(missing),missing,pos(missing)):
+                out.writerow([tag,layer,i,*xyz,counts[i],mask[i]])
     rec=dict(initial=int((patch==2).sum()),afterFill=int(holes.sum()),final=int((mask==2).sum()),
              brokenFaces=breaks,parts=groups,exampleIds=b[leak][:8].tolist(),
              scope='Every face crossing the filled native cut into a cell with zero initial donors. Zero-based IDs. Radial paths require only exterior final holes with zero candidates.')

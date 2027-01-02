@@ -38,11 +38,13 @@ def test(root,table,q,name):
     import elevator34,hull33,donor33
     a,b,_=table['part_elevator']
     vertices=a.reshape(-1,3)[np.concatenate(list(hull33.slabs(a,b)))]
-    hit,error=donor33.locate(vertices,elevator34.WITNESS[None])
+    witness=elevator34.WITNESS
+    if q['design']=='rigid-snapshot34':witness=np.asarray(q['elevatorWitnessM'])
+    hit,error=donor33.locate(vertices,witness[None])
     require(hit[0]>=0,'Elevator witness is outside final grid')
     cell=int(q['ranges']['part_elevator'][0]+hit[0])
     require(mask[cell]==0,'Elevator witness has no calculated host cell')
-    rec['elevatorWitness']=dict(cell=cell,pointM=elevator34.WITNESS.tolist(),inversionResidualM=float(error[0]))
+    rec['elevatorWitness']=dict(cell=cell,pointM=witness.tolist(),inversionResidualM=float(error[0]))
     rec['passed']=native['passed'] and layers['complete'] and evidence['complete'] and not rec.get('breaks',0)
     if stages is not None:
         rec['passed'] &= not any(x['firstWithoutCandidate'] or x['secondWithoutCandidate'] for x in trace['parts'].values())

@@ -30,7 +30,9 @@ def deficits(x,g,sign,height,margin):
     v[:,:,2]*=sign
     h=np.concatenate(list(hull33.slabs(v,g)))
     cells=v.reshape(-1,3)[h]
+    require(len(cells)>0 and np.isfinite(cells).all() and np.isfinite(height).all(),'Missing or invalid root geometry')
     sel=np.flatnonzero(cells[:,:,2].min(1)<height.max()+margin)
+    if not len(sel):return sel,np.zeros(x.shape[:2])
     ij=np.floor((cells[sel,:,:2]-ORIGIN[:2])/DX).astype(int)
     require(ij.size and ij.min()>=0 and (ij.max((0,1))<height.shape).all(),'Collar outside clearance map')
     low=ij.min(1);high=ij.max(1)
