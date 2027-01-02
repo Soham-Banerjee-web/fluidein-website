@@ -55,7 +55,7 @@ jobs:
           if '[commission35' in message and not long:raise ValueError('Specify the full-stroke evidence run')
           poses=re.search(r'\[poses34:(\d+):(\d+)(?::(0|-?0\.092|-?5))?\]',message)
           if '[poses34' in message and not poses:raise ValueError('Use [poses34:standardRun:neutralRun]')
-          mode=('refined35' if '[refined35]' in message else 'diagnostics35' if '[diagnostics35]' in message else 'suite35' if '[suite35]' in message else 'build35' if '[build35]' in message else 'freeze35' if '[freeze35]' in message else 'poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('finewater35' if '[finewater35]' in message else 'diagnostics35' if '[diagnostics35]' in message else 'suite35' if '[suite35]' in message else 'build35' if '[build35]' in message else 'freeze35' if '[freeze35]' in message else 'poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -428,11 +428,11 @@ jobs:
           name: motion-review35
           path: flusim/benchmark/review35.json
           if-no-files-found: error
-  refined35:
+  step35:
     needs: checks
-    if: needs.checks.outputs.mode == 'refined35'
+    if: needs.checks.outputs.mode == 'finewater35'
     runs-on: ubuntu-24.04
-    timeout-minutes: 140
+    timeout-minutes: 125
     defaults:
       run:
         working-directory: flusim/benchmark
@@ -441,8 +441,7 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - {part: combined, stage: sweep, refine: 2}
-          - {part: reversal, stage: sweep, refine: 2}
+          - {part: elevator, stage: flow, refine: 4}
     env:
       MODE35: ${{ matrix.stage }}
       PART35: ${{ matrix.part }}
