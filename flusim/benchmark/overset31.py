@@ -11,7 +11,8 @@ def prepare():
         section30.generate_trial(case,18,6,1.1,part,1.38,.18)
         opt31.optimize(case,part,True)
     else:
-        body29.generate_trial(case,18,6,1.2,part)
+        panels=24 if joint and os.environ.get('PLAN32')=='root24' else 18
+        body29.generate_trial(case,panels,6,1.2,part)
 def hull(xy):
     import gap29
     return gap29.hit(Path('sweepCase'),'hull',np.zeros(3),np.eye(3),xy,1)
@@ -80,6 +81,16 @@ def mesh(root,angle,step,plan=None,moving=False):
         bottom=hull(xy+pivot[:2])-pivot[2]
         z=overlap32.background(plan,bottom)
         p=np.column_stack((np.repeat(xy,Z+1,axis=0),z.ravel()))
+        tangents=xy.reshape(X+1,Y+1,2)
+        def span(d):
+            return [float(d.min()),float(d.max())]
+        geo=root/'physical32.json'
+        report=json.loads(geo.read_text())
+        report.update(backgroundShape=[X,Y,Z],backgroundSpacingRangeM=[
+            span(np.linalg.norm(np.diff(tangents,axis=0),axis=-1)),
+            span(np.linalg.norm(np.diff(tangents,axis=1),axis=-1)),span(np.diff(z,axis=1))],
+            solidWallMoved=False,radialLayers=6,fringeColumns=6*(24 if plan=='root24' else 18)**2)
+        geo.write_text(json.dumps(report,allow_nan=False,indent=2))
         if max(abs(x[:,0]))>ax[-1]-.008 or max(abs(x[:,1]))>ay[-1]-.008 or max(x[:,2])>.142:raise ValueError('Shell too close to far boundary')
     else:
         extent=np.array([.34,.16,.56 if kind=='elevator' else .28])
@@ -193,5 +204,5 @@ boundaryField {{
             path.write_text(path.read_text().replace(' sides {',' hull { type '+wall+'; }\n sides {'))
     for path in (root/'0'/'U',root/'0'/'p',root/'0'/'zoneID',root/'constant/polyMesh/boundary',sysdir/'controlDict'):
         path.write_text(path.read_text().replace('rudder',part).replace('endTime 0.0008;',f'endTime {steps*.0001:.10f};').replace('writeInterval 8;',f'writeInterval {steps};'))
-    (root/'pilot.json').write_text(json.dumps(dict(plan=plan,searchMode=mode,divisions=divisions,surface=kind,steps=steps,angle=angle,moving=moving,backgroundSpacing=step,cells=total,backgroundCells=bg,vehicleQualified=False,scope='local STL pilot, assumed centre hinge, laminar startup')))
+    (root/'pilot.json').write_text(json.dumps(dict(plan=plan,searchMode=mode,divisions=divisions,surface=kind,steps=steps,angle=angle,moving=moving,backgroundSpacing=None if plan else step,requestedSpacing=step,cells=total,backgroundCells=bg,vehicleQualified=False,scope='local STL pilot, assumed centre hinge, laminar startup')))
 if __name__=='__main__':prepare();setup(Path('fin30'),int(sys.argv[1]),float(sys.argv[2]),bool(int(sys.argv[3])),os.environ.get('PLAN32') if joint else None)
