@@ -34,7 +34,7 @@ jobs:
           python3 -B test_adaptive32.py
           python3 -B test_adaptive33.py
           bash -n stencil33.sh
-          python3 -m py_compile stencil33.py
+          python3 -m py_compile represent33.py stencil33.py
       - name: Isolate mesh diagnostics from full commissioning
         id: route
         run: |
@@ -42,7 +42,7 @@ jobs:
           import json, os, re
           message=json.load(open(os.environ['GITHUB_EVENT_PATH']))['head_commit']['message']
           replay=re.search(r'\[audit32:(\d+)\]',message)
-          mode=('weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -52,6 +52,49 @@ jobs:
               print('mode='+mode,file=f)
               print('replay='+(replay.group(1) if replay else os.environ['GITHUB_RUN_ID']),file=f)
           PY
+  representation33:
+    if: needs.checks.outputs.mode == 'surfaces33'
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    env:
+      FLOW: tow-15
+      GRID: standard
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Isolate surface classification from meshing
+        run: |
+          python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
+          python3 -B adaptive17.py make aligned-double
+          python3 -B fixture20.py sweepCase foil
+          python3 -B foil33.py sweepCase
+          python3 -B represent33.py make
+          docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c '
+            source /usr/lib/openfoam/openfoam2606/etc/bashrc
+            set -eo pipefail
+            cd repr33
+            for name in original indexed cyclic reverseOrder quarterTurn oblique dyadic24; do
+              ext=obj
+              if [[ "$name" == original ]]; then ext=stl; fi
+              surfaceCheck -checkSelfIntersection "$name.$ext" >"$name.log" 2>&1
+              tail -8 "$name.log"
+            done'
+          python3 -B represent33.py review
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: surface33-representation
+          path: |
+            flusim/benchmark/repr33/*.json
+            flusim/benchmark/repr33/*.log
+          retention-days: 7
   mesh33:
     needs: checks
     if: contains(fromJSON('["all33","mesh33","commission","replay33"]'), needs.checks.outputs.mode)
