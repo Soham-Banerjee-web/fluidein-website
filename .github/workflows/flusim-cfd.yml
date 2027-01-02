@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
-          python3 -m py_compile controls33.py split32.py gate32.py audit31.py prefix31.py frame32.py mask32.py overset31.py overlap32.py opt31.py component30.py junction30.py section30.py probe30.py overset30.py audit30.py gate30.py topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
+          python3 -m py_compile wall33.py controls33.py split32.py gate32.py audit31.py prefix31.py frame32.py mask32.py overset31.py overlap32.py opt31.py component30.py junction30.py section30.py probe30.py overset30.py audit30.py gate30.py topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
           bash -n adaptive17.sh
           python3 -B test_adaptive24.py
           python3 -B test_adaptive25.py
@@ -49,6 +49,53 @@ jobs:
               print('mode='+mode,file=f)
               print('replay='+(replay.group(1) if replay else os.environ['GITHUB_RUN_ID']),file=f)
           PY
+  walls33:
+    needs: checks
+    if: contains(fromJSON('["walls33","all33","commission"]'), needs.checks.outputs.mode)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        re: ['0550','1000']
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    env:
+      RETAU: ${{ matrix.re }}
+      FLOW: tow-15
+      GRID: standard
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Fetch Lee and Moser reference and run matched channel cases
+        run: |
+          python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
+          curl --fail --retry 3 --location "https://turbulence.oden.utexas.edu/channel2015/data/LM_Channel_${RETAU}_mean_prof.dat" -o dns.dat
+          mkdir channels33
+          for spec in resolved-0.5 spalding-10 spalding-30 spalding-50 log-30 log-50; do
+            python3 -B wall33.py prepare "${spec%-*}" "${spec#*-}"
+            RUN=steady17-channel25 bash docker13.sh || { tail -45 sweepCase/log.simpleFoam; exit 1; }
+            python3 -B wall33.py measure
+            mv sweepCase "channels33/$spec"
+          done
+          python3 -B wall33.py compare
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walls33-${{ matrix.re }}
+          path: |
+            flusim/benchmark/wall-pairs33.json
+            flusim/benchmark/channels33/*/*.json
+            flusim/benchmark/channels33/*/postProcessing/
+            flusim/benchmark/channels33/*/log.*
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/postProcessing/
+          retention-days: 7
+          if-no-files-found: error
   controls33:
     needs: checks
     if: contains(fromJSON('["all33","controls33","commission"]'), needs.checks.outputs.mode)
