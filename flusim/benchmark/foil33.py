@@ -6,7 +6,7 @@ from scipy.spatial import Delaunay,ConvexHull,cKDTree
 import surface20,fixture20
 from gate32 import require
 
-def rebuild(case,ds=.014):
+def rebuild(case,ds=.008):
     m=json.loads((case/'condition.json').read_text())
     require(m['fixtureOnly']=='foil' and m['patches']==['hull'],'Fixture required')
     tri=case/'constant/triSurface'
@@ -14,15 +14,21 @@ def rebuild(case,ds=.014):
     ref,_=fixture20.foil()
     require(len(original)==len(ref) and cKDTree(original).query(ref)[0].max()<1e-7,'Unexpected source foil')
     source=np.asarray(ref[:80],np.float32).astype(float)[:,:2]
-    # Keep the exact original 80-vertex perimeter. Splitting straight
-    # panel edges before float32 STL export can create tiny cap folds.
-    ring=source.copy();N=len(ring)
+    # Keep all 80 measured corners. Bisect long straight panels, record
+    # the displacement from float32 encoding and independently re-check them.
+    ring=[]
+    for a,b in zip(source,np.roll(source,-1,axis=0)):
+        n=2**max(0,math.ceil(math.log2(np.linalg.norm(b-a)/(1.35*ds))))
+        ring.extend(a+(b-a)*j/n for j in range(n))
+    ring=np.asarray(ring);N=len(ring)
+    drift=float(np.linalg.norm(ring.astype(np.float32)-ring,axis=1).max())
+    require(drift<5e-8,'Surface quantization too large')
     # Fill each convex cap without the old 0.6 m fan diagonals.
     hull=ConvexHull(source).equations
     inside=np.mgrid[0:1:ds,-.06:.06:ds].reshape(2,-1).T
     inside=inside[(inside@hull[:,:2].T+hull[:,2]).max(1)<-.64*ds]
     cap=np.vstack([ring,inside]);cells=Delaunay(cap).simplices
-    layers=32  # Dyadic stations are exactly representable in float32.
+    layers=64  # Dyadic stations are exactly representable in float32.
     p=[(x,y,z) for z in np.linspace(-.25,.25,layers+1) for x,y in ring]
     f=[]
     for i in range(layers):
@@ -56,7 +62,7 @@ def rebuild(case,ds=.014):
     wm.update(wallMode='channel-trial-only',targetYPlus=30.,firstLayerM=first)
     m['mesh']['patchTargets']['hull']['cell']=ds
     (case/'condition.json').write_text(json.dumps(m,indent=2))
-    info=dict(surfaces=len(f),spanIntervals=layers,ringNodes=N,relativeVolumeChange=err,firstHeight=first,vehicleQualified=False)
+    info=dict(surfaces=len(f),spanIntervals=layers,ringNodes=N,float32DriftM=drift,relativeVolumeChange=err,firstHeight=first,vehicleQualified=False)
     (case/'foil33.json').write_text(json.dumps(info,indent=2))
     print('FOIL33',info)
 if __name__=='__main__':rebuild(Path(sys.argv[1]))

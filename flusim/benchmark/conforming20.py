@@ -185,7 +185,7 @@ def generate(case,mode,grid):
         pts,tet,post=cavity26.repair(pts,tet,boundary)
         dump(case/'cavity26-post.json',post)
         need(post['unresolved']==0 and post['boundaryPreserved'],'Post-optimizer degenerate cavity')
-    pts,tet,repair=construction22.repair_box_corners(pts,tet,boundary,include_walls=(mode=='tetra'))
+    pts,tet,repair=construction22.repair_box_corners(pts,tet,boundary,include_walls=(mode=='tetra' or os.environ.get('GMSH33_FOIL')=='1'))
     repair['fvProxyBefore']=before;repair['fvProxyAfter']=fv22.evaluate(pts,tet)
     dump(case/'construction22.json',repair)
     if mode=='hybrid' and os.environ.get('MESH25_TRANSITION')=='1':

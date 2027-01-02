@@ -34,7 +34,7 @@ def generate(case,points,faces,limit):
             gmsh.option.setNumber('Mesh.MeshSizeMax',.50)
             gmsh.option.setNumber('Mesh.OptimizeThreshold',.33)
             region=gmsh.model.mesh.field.add('Box')
-            for key,value in dict(VIn=.018,VOut=.50,XMin=-.03,XMax=1.03,YMin=-.095,YMax=.095,ZMin=-.28,ZMax=.28,Thickness=1.4).items():
+            for key,value in dict(VIn=.011,VOut=.50,XMin=-.03,XMax=1.03,YMin=-.095,YMax=.095,ZMin=-.28,ZMax=.28,Thickness=1.4).items():
                 gmsh.model.mesh.field.setNumber(region,key,value)
             gmsh.model.mesh.field.setAsBackgroundMesh(region)
         report={'coreTrial':core,'backend':variant,'inputVertices':len(points),'inputFaces':len(faces),
@@ -44,6 +44,9 @@ def generate(case,points,faces,limit):
             (case/'gmsh31.json').write_text(json.dumps(report,indent=2))
         save()
         gmsh.model.mesh.generate(3)
+        if os.environ.get('GMSH33_FOIL')=='1':
+            gmsh.model.mesh.optimize('Netgen',niter=3,dimTags=[(3,volume)])
+            report['optimiser']='Netgen'
         types,_,nn=gmsh.model.mesh.getElements(3,volume)
         if list(types)!=[4]:raise ValueError('No pure tetra volume')
         ids,coords,_=gmsh.model.mesh.getNodes()

@@ -622,6 +622,8 @@ jobs:
           path: |
             flusim/benchmark/core32/log.*
             flusim/benchmark/*/selfInterPoints.obj
+            flusim/benchmark/core32/meshCheckSets/
+            flusim/benchmark/sweepCase/meshCheckSets/
             flusim/benchmark/hybridWork/*.json
             flusim/benchmark/sweepCase/*.json
             flusim/benchmark/sweepCase/log.*
