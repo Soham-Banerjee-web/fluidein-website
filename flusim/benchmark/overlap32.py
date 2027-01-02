@@ -1,5 +1,5 @@
 """Make a physical donor band between the two unmodified STL walls."""
-import json
+import json,frame32
 import numpy as np
 from pathlib import Path
 from elliptic23 import FACES
@@ -23,13 +23,13 @@ def axes(plan):
     x=np.linspace(-.162,.162,nx+1)
     return x,y,nz
 
-def align(xy,angle):
+def align(xy,angle,origin=0.):
     # Follow the deflected fin through the inner band. Leave all outer edges fixed.
     x,y=xy.T
     def taper(d,a,b):
         t=np.clip((abs(d)-a)/(b-a),0.,1.)
         return 1-t*t*(3-2*t)
-    shift=x*np.tan(np.deg2rad(angle))*taper(x,.118,.162)*taper(y,.020,.064)
+    shift=(x-origin)*np.tan(np.deg2rad(angle))*taper(x,.118,.162)*taper(y,.020,.064)
     return np.column_stack((x,y+shift))
 
 def background(plan,base,top=.15):
@@ -56,7 +56,7 @@ def shell(plan,cols,pivot,hull):
     if not np.array_equal(moved[:,0],wall[:,0]):raise ValueError('Wall moved')
     return moved,dict(plan=plan,wallGapMin=float(gap.min()),shellMin=float(.0204*factor.min()),shellMax=float(.0204*factor.max()),targetNormalSpacing=PLANS[plan][3])
 
-def verify(root,x,ids,pivot,hull,elems,meta,moving,steps):
+def verify(root,x,ids,pivot,hull,elems,meta,moving,steps,origin):
     # Guard all cell corners, all wall nodes and the end of the commanded sweep.
     q=audit(dict(enumerate(x,1)),elems)
     m=score(dict(enumerate(x,1)),elems)
@@ -66,8 +66,7 @@ def verify(root,x,ids,pivot,hull,elems,meta,moving,steps):
     dtheta=steps*.0001*.5 if moving else 0.
     clearance=[]
     for angle in sorted({0.,dtheta/2,dtheta}):
-        c,s=np.cos(angle),np.sin(angle)
-        xy=xx[:,:2]@np.array([[c,s],[-s,c]])+pivot[:2]
+        xy=frame32.rotate(xx,origin,angle)[:,:2]+pivot[:2]
         clearance.append(float(np.min(xx[:,2]+pivot[2]-hull(xy))))
     meta.update(initialToEndClearanceM=clearance,volume=q,proxy=m)
     (root/'physical32.json').write_text(json.dumps(meta,indent=2,allow_nan=False))

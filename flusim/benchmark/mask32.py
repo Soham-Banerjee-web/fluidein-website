@@ -54,9 +54,25 @@ def compare(mask,flags,dims,expected):
                               valid.all() and not (~mask&~flags).any()))
     return report
 
+def gapReport(mask,flags,dims,ids):
+    if len(set(ids))!=9 or min(ids)<0 or max(ids)>=dims[0]*dims[1]:
+        raise ValueError('Invalid gap probe')
+    bg=int(np.prod(dims))
+    active=mask[:bg].reshape(-1,dims[2])[ids]
+    receivers=active&~flags[:bg].reshape(-1,dims[2])[ids]
+    levels=np.arange(dims[2])[None,:]
+    last=np.where(~active,levels,dims[2]).min(1)
+    first=np.where(receivers,levels,dims[2]).min(1)
+    return dict(minLiveGapLayers=int(last.min()),minSolvedGapLayers=int(first.min()),
+                gapTransfers=int((first<last).sum()),
+                gapPassed=bool((last>=4).all() and (first>=2).all() and (first<last).all() and (last<dims[2]).all()))
+
 def scan(root,prefix=False):
     p=json.loads((root/'pilot.json').read_text())
     dims=PLANS[p['plan']][:3]
+    geometry=json.loads((root/'physical32.json').read_text())
+    if not p.get('frame') or p['frame']!=geometry['frame'] or len(geometry['gapColumns'])!=p['steps']:
+        raise ValueError('Missing reference frame or gap witness')
     if int(np.prod(dims))!=p['backgroundCells']:raise ValueError('Wrong grid dimensions')
     log=(root/('log.prefix' if prefix else 'log.solve')).read_text()
     n=1 if prefix else p['steps']
@@ -67,6 +83,8 @@ def scan(root,prefix=False):
         t=f'{step/10000:g}'
         m,i=[field(root/t/k,p['cells']) for k in ('cellMask','interpolatedCells')]
         status=compare(m,i,dims,list(counts))
+        status.update(gapReport(m,i,dims,geometry['gapColumns'][step-1]))
+        status['passed']=status['passed'] and status['gapPassed']
         rows.append(dict(time=t,**status))
     out=dict(plan=p['plan'],angle=p['angle'],moving=p['moving'],steps=n,rows=rows,
              allPassed=all(r['passed'] for r in rows),donorAuditComplete=False,

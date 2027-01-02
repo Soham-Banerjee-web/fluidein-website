@@ -1,5 +1,5 @@
 """Control surface and local hull pilot only."""
-import os
+import os,frame32
 kind=os.environ.get('SURFACE','rudder')
 joint=kind=='junction'
 part='part_rudder' if joint else 'part_'+kind
@@ -36,8 +36,10 @@ def mesh(root,angle,step,plan=None,moving=False):
     if part!='part_rudder':
         x=x[:,[0,2,1]]
         x[:,1]*=-1
-    x=x@np.array([[c,s,0],[-s,c,0],[0,0,1]])
     if plan and not joint:raise ValueError('Physical junction plan on other component')
+    frame=frame32.model(Path('sweepCase'),pivot) if plan else None
+    origin=np.asarray(frame['hingeLocalM']) if plan else np.zeros(3)
+    x=frame32.rotate(x,origin,a)
     if joint:
         import overlap32
         # shell node ordering is a stack of seven per wall vertex
@@ -60,7 +62,7 @@ def mesh(root,angle,step,plan=None,moving=False):
             cols,metrics=overlap32.shell(plan,cols,pivot,hull)
             x[ids]=cols
             elems=[(int(v[1]),int(v[3]),tuple(map(int,v[5:]))) for v in map(str.split,src.split('$Elements\n')[1].split('$EndElements')[0].splitlines()[1:])]
-            overlap32.verify(root,x,ids,pivot,hull,elems,metrics,moving,steps)
+            overlap32.verify(root,x,ids,pivot,hull,elems,metrics,moving,steps,origin)
         else:
             factor=.30+.70*np.clip((wall[:,:,2]+.095)/.052,0,1)
             cols[:]=wall+(cols-wall)*factor[:,:,None]
@@ -75,7 +77,7 @@ def mesh(root,angle,step,plan=None,moving=False):
         X,Y=len(ax)-1,len(ay)-1
         xy=np.array(list(product(ax,ay)))
         if plan=='aligned':
-            xy=overlap32.align(xy,angle)
+            xy=overlap32.align(xy,angle,origin[0])
             if np.min(np.diff(xy[:,1].reshape(X+1,Y+1),axis=1))<=0:
                 raise ValueError('Folded tangential grid')
         bottom=hull(xy+pivot[:2])-pivot[2]
@@ -86,6 +88,7 @@ def mesh(root,angle,step,plan=None,moving=False):
             return [float(d.min()),float(d.max())]
         geo=root/'physical32.json'
         report=json.loads(geo.read_text())
+        report.update(frame=frame,gapColumns=frame32.probeCells(frame,xy,X,Y,angle,moving,steps))
         report.update(backgroundShape=[X,Y,Z],backgroundSpacingRangeM=[
             span(np.linalg.norm(np.diff(tangents,axis=0),axis=-1)),
             span(np.linalg.norm(np.diff(tangents,axis=1),axis=-1)),span(np.diff(z,axis=1))],
@@ -127,6 +130,8 @@ def mesh(root,angle,step,plan=None,moving=False):
     if joint:patches['hull'] = []
     for key,(i,v) in faces.items():
         t=tags[key] if i>=bg else 'inlet' if key[-1]<(Y+1)*(Z+1) else 'outlet' if key[0]>=idx(X,0,0) else 'sides'
+        if plan and t in ('inlet','outlet'):
+            t='inlet' if t=='outlet' else 'outlet'
         if joint and i<bg and all(m%(Z+1)==0 for m in v):t='hull'
         patches[t].append((i,-1,v))
     path=root/'constant/polyMesh'
@@ -142,10 +147,10 @@ def mesh(root,angle,step,plan=None,moving=False):
     write(path/'owner',seq([i for i,j,v in internal]),'labelList')
     write(path/'neighbour',seq([j for i,j,v in internal[:nb]]),'labelList')
     write(path/'cellZones','1\n(\nfin { type cellZone; cellLabels List<label> '+seq(range(bg,count))+'; }\n)','regIOobject')
-    return bg,count
+    return bg,count,frame
 def setup(root,angle,step,moving,plan=None):
     root.mkdir(exist_ok=True)
-    bg,total=mesh(root,angle,step,plan,moving)
+    bg,total,frame=mesh(root,angle,step,plan,moving)
     sysdir=root/'system';const=root/'constant'
     mode=os.environ.get('SEARCH_MODE','fine') if joint else 'native'
     divisions={'native':None,'fine':(320,116,320),'dense':(512,192,512)}[mode]
@@ -204,5 +209,16 @@ boundaryField {{
             path.write_text(path.read_text().replace(' sides {',' hull { type '+wall+'; }\n sides {'))
     for path in (root/'0'/'U',root/'0'/'p',root/'0'/'zoneID',root/'constant/polyMesh/boundary',sysdir/'controlDict'):
         path.write_text(path.read_text().replace('rudder',part).replace('endTime 0.0008;',f'endTime {steps*.0001:.10f};').replace('writeInterval 8;',f'writeInterval {steps};'))
-    (root/'pilot.json').write_text(json.dumps(dict(plan=plan,searchMode=mode,divisions=divisions,surface=kind,steps=steps,angle=angle,moving=moving,backgroundSpacing=None if plan else step,requestedSpacing=step,cells=total,backgroundCells=bg,vehicleQualified=False,scope='local STL pilot, assumed centre hinge, laminar startup')))
+    if frame:
+        origin=frame32.vector(frame['hingeLocalM'])
+        for path,token,value in [
+            (sysdir/'controlDict','CofR (0 0 0)','CofR '+origin),
+            (sysdir/'controlDict','rhoInf 1025','rhoInf '+str(frame['rho'])),
+            (const/'dynamicMeshDict','origin (0 0 0)','origin '+origin),
+            (const/'transportProperties','] 1e-6;','] '+str(frame['nu'])+';'),
+            (root/'0/U','(1.5 0 0)',frame32.vector(frame['inflow']))]:
+            data=path.read_text()
+            if token not in data:raise ValueError('Missing CFD template token '+token)
+            path.write_text(data.replace(token,value))
+    (root/'pilot.json').write_text(json.dumps(dict(plan=plan,searchMode=mode,divisions=divisions,surface=kind,steps=steps,angle=angle,moving=moving,backgroundSpacing=None if plan else step,requestedSpacing=step,cells=total,backgroundCells=bg,vehicleQualified=False,frame=frame,scope='local STL pilot, model hinge, laminar startup' if frame else 'local STL pilot, assumed centre hinge, laminar startup')))
 if __name__=='__main__':prepare();setup(Path('fin30'),int(sys.argv[1]),float(sys.argv[2]),bool(int(sys.argv[3])),os.environ.get('PLAN32') if joint else None)

@@ -1,4 +1,4 @@
-name: Flusim Adaptive32 physical overlap trials
+name: Flusim Adaptive32 benchmark-hinge overlap
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
-          python3 -m py_compile mask32.py overset31.py overlap32.py opt31.py component30.py junction30.py section30.py probe30.py overset30.py audit30.py gate30.py topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
+          python3 -m py_compile frame32.py mask32.py overset31.py overlap32.py opt31.py component30.py junction30.py section30.py probe30.py overset30.py audit30.py gate30.py topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
           bash -n adaptive17.sh
           python3 -B test_adaptive24.py
           python3 -B test_adaptive25.py
@@ -63,11 +63,15 @@ jobs:
           python3 -B adaptive17.py make aligned-double
           if [[ "$SURFACE" == elevator ]]; then python3 -m pip install --user --break-system-packages --index-url https://download.pytorch.org/whl/cpu torch==2.7.1; fi
           OPENBLAS_NUM_THREADS=1 python3 -B overset31.py "$ANGLE" "$SPACING" "$MOVING"
+      - name: Check both grids and map the first step
+        run: |
           docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd fin30; checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh; grep -q "^Mesh OK" log.mesh; cp system/controlDict /tmp/original; foamDictionary system/controlDict -entry endTime -set 0.0001; overPimpleDyMFoam 2>&1 | tee log.prefix; cp /tmp/original system/controlDict; if test -d postProcessing; then mv postProcessing firstStepLoads; fi'
           rc=0
           python3 mask32.py prefix || rc=$?
           python3 prefix31.py
           test "$rc" = 0
+      - name: Run 32 commissioning pilot steps and audit all masks
+        run: |
           docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd fin30; overPimpleDyMFoam 2>&1 | tee log.solve'
           rc=0
           python3 mask32.py full || rc=$?
@@ -76,7 +80,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pilot32-${{ matrix.plan }}-${{ matrix.surface }}-${{ matrix.angle }}-${{ matrix.spacing }}-${{ matrix.moving }}
+          name: model32-${{ matrix.plan }}-${{ matrix.surface }}-${{ matrix.angle }}-${{ matrix.spacing }}-${{ matrix.moving }}
           path: |
             flusim/benchmark/fin30/log.*
             flusim/benchmark/fin30/postProcessing/
