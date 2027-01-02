@@ -28,6 +28,28 @@ class Tests(unittest.TestCase):
         for a in [-5,0,5]:
             u=frame32.rotate(np.eye(3),p,np.deg2rad(a))
             np.testing.assert_allclose(frame32.rotate(u,p,np.deg2rad(-a)),np.eye(3),atol=1e-12)
+    def test_model_and_probes(self):
+        with TemporaryDirectory() as tmp:
+            parent=Path(tmp)
+            h=dict(axis=[0,0,1],pivot=[.0585,0.,0.])
+            g=dict(parts=['hull','part_rudder'],witness=[[.024,.001,-.105],[.023,.001,-.094]],clearanceM=.0104)
+            m=dict(hinges={'part_rudder':h},bodyToWind=np.eye(3).tolist(),
+                   condition=dict(speed=1.5,rudderDeg=0),mesh=dict(gapStudy=dict(checks=[g])),
+                   archiveSha256='fixture')
+            (parent/'job.json').write_text(json.dumps(dict(rho=1025,nu=1.1e-6)))
+            (parent/'condition.json').write_text(json.dumps(m))
+            frame=frame32.model(parent,np.zeros(3))
+            self.assertEqual(frame['hingeLocalM'],h['pivot'])
+            self.assertEqual(frame['inflow'],[-1.5,0.,0.])
+            x,y,nz=overlap32.axes('root24')
+            xy=np.array([[a,b] for a in x for b in y])
+            def probes(a):
+                return frame32.probeCells(frame,xy,len(x)-1,len(y)-1,a,True,32)
+            self.assertEqual(len(probes(0)),32)
+            self.assertNotEqual(probes(-5)[0],probes(5)[0])
+            h['axis']=[0,1,0]
+            (parent/'condition.json').write_text(json.dumps(m))
+            with self.assertRaises(ValueError):frame32.model(parent,np.zeros(3))
     def test_shell(self):
         wall=np.array([[0.,0.,.011],[0.,0.,.015],[0.,0.,.09]])
         coords=wall[:,None,:]+np.linspace([0.,0.,0.],[0.,0.,-.0204],7)[None,:,:]
@@ -78,6 +100,14 @@ class Tests(unittest.TestCase):
             with self.assertRaises(SystemExit):gate32.combine(root,root/'proof.json',root/'gate.json')
             q=json.loads((root/'gate.json').read_text())
             self.assertFalse(q['allowFullMeshCommissioning'] or q['allowFullAuvSolver'])
+    def test_residuals(self):
+        step='Courant Number mean: 0.1 max: 1.5\nTime = 0.0001\n'
+        for field in ('Ux','Uy','Uz','p','p'):
+            step+='Solver: Solving for '+field+', Initial residual = 1, Final residual = 4e-9, No Iterations 12\n'
+        self.assertTrue(gate32.numerical(step*32)['linearTolerancesMet'])
+        bad=(step*32).replace('4e-9','1e-5',1)
+        self.assertEqual(len(gate32.numerical(bad)['missedLinearTolerance']),1)
+        with self.assertRaises(ValueError):gate32.numerical(step*31)
     def test_malformed(self):
         with TemporaryDirectory() as tmp:
             p=Path(tmp)/'mask'

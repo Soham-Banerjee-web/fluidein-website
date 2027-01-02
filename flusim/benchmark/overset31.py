@@ -212,6 +212,7 @@ boundaryField {{
     if frame:
         origin=frame32.vector(frame['hingeLocalM'])
         for path,token,value in [
+            (sysdir/'fvSolution','maxIter 200;','maxIter 400;'),
             (sysdir/'controlDict','CofR (0 0 0)','CofR '+origin),
             (sysdir/'controlDict','rhoInf 1025','rhoInf '+str(frame['rho'])),
             (const/'dynamicMeshDict','origin (0 0 0)','origin '+origin),

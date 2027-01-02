@@ -12,6 +12,34 @@ def require(ok,why):
 def read(p):
     return json.loads(p.read_text())
 
+def numerical(log,steps=STEPS):
+    """Two pressure correctors follow the velocity predictor in each pilot step."""
+    blocks=re.split(r'(?m)^Time = [^\n]+$',log)
+    co=[float(x) for x in re.findall(r'Courant Number mean: .*?max:\s+(\S+)',log)]
+    require(len(blocks)==steps+1 and len(co)>=steps and all(math.isfinite(x) for x in co),
+            'Incomplete Courant trace')
+    misses=[];peak={};iterations={}
+    for k,block in enumerate(blocks[1:],1):
+        for field,tol,n in [('p',1e-7,2),('Ux',1e-8,1),('Uy',1e-8,1),('Uz',1e-8,1)]:
+            rows=re.findall(r'Solving for '+field+r', .*?Final residual = (\S+), No Iterations (\d+)',block)
+            require(len(rows)==n,'Incomplete linear solver history at step '+str(k))
+            for j,(raw,it) in enumerate(rows,1):
+                residual=float(raw)
+                require(math.isfinite(residual) and residual>=0,'Non-finite residual')
+                peak[field]=max(peak.get(field,0.),residual)
+                iterations[field]=max(iterations.get(field,0),int(it))
+                if residual>tol:misses.append(dict(step=k,field=field,iteration=int(it),corrector=j,residual=residual))
+    return dict(peakCourant=max(co),peakFinalResidual=peak,peakIterations=iterations,
+                missedLinearTolerance=misses,linearTolerancesMet=not misses)
+
+def solver(d,stage):
+    prefix=stage=='prefix'
+    report=numerical((d/('log.prefix' if prefix else 'log.solve')).read_text(),1 if prefix else STEPS)
+    (d/('linear32-'+stage+'.json')).write_text(json.dumps(report,indent=2,allow_nan=False))
+    print('LINEAR32',stage,report)
+    if not report['linearTolerancesMet']:raise SystemExit('Linear solve missed tolerance')
+    return report
+
 def check_case(d):
     import audit31,prefix31,mask32
     p=read(d/'pilot.json')
@@ -44,7 +72,7 @@ def check_case(d):
     q=read(d/'audit31.json')
     require(len(rows)==STEPS and all(r['shellColumns']==g['fringeColumns'] and r['passed'] for r in rows),
             'Incomplete overlap history')
-    return dict(angle=p['angle'],moving=p['moving'],plan=PLAN,model=f,steps=len(rows),cells=p['cells'],
+    return dict(numerical=numerical((d/"log.solve").read_text()),angle=p['angle'],moving=p['moving'],plan=PLAN,model=f,steps=len(rows),cells=p['cells'],
                 minClearanceMM=1000*min(clear),minLiveGapLayers=min(r['minLiveGapLayers'] for r in rows),
                 minSolvedGapLayers=min(r['minSolvedGapLayers'] for r in rows),
                 maxCutOuterCells=max(r['cutOuterCells'] for r in rows),
@@ -66,12 +94,14 @@ def overlap(root,out):
         try:rows.append(check_case(p.parent))
         except (Exception,SystemExit) as e:issues.append([p.parent.name,str(e) or type(e).__name__])
     ok=complete(rows) and not issues
-    result=dict(junctionStartupPassed=ok,results=rows,issues=issues,
+    linear=ok and all(r['numerical']['linearTolerancesMet'] for r in rows)
+    result=dict(junctionStartupPassed=ok,junctionLinearTolerancesMet=linear,results=rows,issues=issues,
                 missing=sorted(EXPECTED-{(r['angle'],r['moving']) for r in rows}),
                 allowFullMeshCommissioning=False,allowFullAuvSolver=False,
                 scope='Only a 3.2 ms laminar startup. No donor-weight, mesh, time or experimental convergence claim.')
     out.write_text(json.dumps(result,indent=2,allow_nan=False))
     if not ok:raise SystemExit('HOLD: missing or rejected junction evidence')
+    if not linear:raise SystemExit('HOLD: junction pressure or velocity tolerance exceeded')
     return result
 
 def combine(root,proof,out):
@@ -84,7 +114,9 @@ def combine(root,proof,out):
     report=read(proof) if proof.is_file() else {}
     q['junctionStartupPassed']=bool(report.get('junctionStartupPassed') is True and
         not report.get('issues') and complete(report.get('results',[])))
-    q['allowFullMeshCommissioning']=bool(q['junctionStartupPassed'] and q['allowFullMeshCommissioning']
+    q['junctionLinearTolerancesMet']=q['junctionStartupPassed'] and all(
+        r['numerical']['linearTolerancesMet'] is True for r in report['results'])
+    q['allowFullMeshCommissioning']=bool(q['junctionLinearTolerancesMet'] and q['allowFullMeshCommissioning']
         and q['isolatedPilots']['overset'] and q['selectedBackend'] in ('tetgen-160','tetgen-160-doubleY'))
     q['allowFullAuvSolver']=False
     q['scope']='Component tests, live junction, native tutorial and an independently qualified hybrid builder are all required before full mesh commissioning.'
@@ -93,5 +125,6 @@ def combine(root,proof,out):
 
 if __name__=='__main__':
     action,*args=sys.argv[1:]
-    {'overlap':overlap,'combine':combine}[action](*map(Path,args))
+    if action in ('prefix','full'):solver(Path('fin30'),action)
+    else:{'overlap':overlap,'combine':combine}[action](*map(Path,args))
 

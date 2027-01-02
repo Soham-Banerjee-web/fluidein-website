@@ -387,6 +387,7 @@ jobs:
           rc=0
           python3 mask32.py prefix || rc=$?
           python3 prefix31.py
+          python3 gate32.py prefix
           test "$rc" = 0
       - name: Run 32 local junction steps and audit all masks
         run: |
@@ -394,6 +395,7 @@ jobs:
           rc=0
           python3 mask32.py full || rc=$?
           python3 audit31.py
+          python3 gate32.py full
           test "$rc" = 0
       - uses: actions/upload-artifact@v4
         if: always()
