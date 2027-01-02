@@ -158,13 +158,15 @@ def quality(case):
     print('ADAPT17 QUALITY',q)
     if not q['passed']:raise SystemExit(2)
 def classify(stage,case,code):
-    logs={'core':['log.core','log.coreCheck','log.coreReconstruct'],'layers':['log.snappyHexMesh','log.checkMesh','log.layerReconstruct']}
+    logs={'core':['log.compatibility','log.surfaceCheck','log.blockMesh','log.featureExtract','log.coreDecompose','log.core','log.coreCheck','log.coreReconstruct'],'layers':['log.snappyHexMesh','log.checkMesh','log.layerReconstruct']}
     s='\n'.join((case/n).read_text(errors='replace')[-24000:] for n in logs.get(stage,[]) if (case/n).is_file())
-    if code in (137,9) or 'Killed' in s:reason='resource-termination'
+    if 'Invalid option:' in s or 'unsupported option:' in s:reason='command-compatibility'
+    elif code in (137,9) or 'Killed' in s:reason='resource-termination' 
     elif 'FOAM FATAL' in s:reason='openfoam-fatal'
     elif 'Failed ' in s:reason='mesh-quality'
     else:reason='command-or-quality-gate'
-    q=dict(stage=stage,exitCode=code,category=reason,confirmedOOM=False)
+    q=dict(stage=stage,exitCode=code,category=reason,confirmedOOM=False,
+           diagnosticLines=[l.strip()[:240] for l in s.splitlines() if 'Invalid option:' in l or 'unsupported option:' in l or 'FOAM FATAL' in l or 'Killed' in l][-8:])
     save(case/'failure17.json',q);print('ADAPT17 FAILURE',q)
 def feedback(case):
     """Propose per-wall height correction from a completed, individually solved

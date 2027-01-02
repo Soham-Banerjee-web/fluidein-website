@@ -1,4 +1,4 @@
-import json,tempfile,unittest
+import json,tempfile,unittest,os,subprocess
 from pathlib import Path
 import adaptive17 as a
 class Adaptive(unittest.TestCase):
@@ -36,4 +36,28 @@ class Adaptive(unittest.TestCase):
                 out=(p/'system/snappyHexMeshDict').read_text()
                 self.assertIn('castellatedMesh false;',out);self.assertIn('snap false;',out)
                 self.assertIn('addLayers true;',out);self.assertIn('firstLayerThickness',out)
+    def test_real_runtime_option_contract_with_mock_help(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);tools=root/'bin';tools.mkdir()
+            script=Path(a.__file__).with_name('adaptive17.sh').resolve()
+            flags={'decomposePar':'-force -no-fields','snappyHexMesh':'-parallel -overwrite -dict',
+                'reconstructParMesh':'-constant','checkMesh':'-allTopology -allGeometry',
+                'surfaceFeatureExtract':'','surfaceCheck':'','mpirun':''}
+            for name,opts in flags.items():
+                p=tools/name;p.write_text('#!/bin/sh\nprintf "%s\\n" '+repr(opts)+'\n');p.chmod(0o755)
+            env=dict(os.environ,PATH=str(tools)+':'+os.environ['PATH'],RUN='steady17-compatibility',WM_PROJECT_VERSION='v2606')
+            r=subprocess.run(['bash',str(script)],cwd=root,env=env,capture_output=True,text=True)
+            self.assertEqual(r.returncode,0,r.stderr)
+            (tools/'decomposePar').write_text('#!/bin/sh\necho "-force -noFields"\n')
+            r=subprocess.run(['bash',str(script)],cwd=root,env=env,capture_output=True,text=True)
+            self.assertNotEqual(r.returncode,0)
+            self.assertIn('unsupported option: decomposePar -no-fields',(root/'log.compatibility17').read_text())
+    def test_classifies_actual_invalid_option(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)
+            (p/'log.coreDecompose').write_text('Invalid option: -noFields\n')
+            a.classify('core',p,1)
+            q=json.loads((p/'failure17.json').read_text())
+            self.assertEqual(q['category'],'command-compatibility')
+            self.assertIn('Invalid option: -noFields',q['diagnosticLines'])
 if __name__=='__main__':unittest.main()

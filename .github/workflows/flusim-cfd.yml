@@ -1,4 +1,4 @@
-name: Flusim adaptive CFD preprocessing qualification
+name: Flusim adaptive CFD runtime commissioning and qualification
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -21,8 +21,80 @@ jobs:
           python3 -B test_adaptive17.py
           python3 -B test_recovery16.py
           python3 -B test_compare_flow15.py
-  mesh:
+  commissioning:
     needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 210
+    env:
+      FLOW: tow-15
+      GRID: standard
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Verify exact OpenFOAM v2606 command options before meshing
+        run: RUN=steady17-compatibility bash docker13.sh
+      - name: Adapt snapped core and prism extrusion independently
+        run: |
+          set -eo pipefail
+          mkdir -p rejected
+          for policy in edge compact-core; do
+            python3 -B adaptive17.py make "$policy"
+            if RUN="steady17-core-$FLOW-$GRID" bash docker13.sh; then
+              for variant in balanced edge-safe; do
+                if python3 -B adaptive17.py layers "$variant" &&
+                   RUN="steady17-layers-$FLOW-$GRID" bash docker13.sh &&
+                   python3 -B adaptive17.py gate; then
+                  touch mesh-qualified
+                  break
+                else
+                  rc=$?
+                  python3 -B adaptive17.py classify layers "$rc"
+                  mkdir -p "rejected/$policy-$variant"
+                  cp sweepCase/*.json sweepCase/log.* "rejected/$policy-$variant/" || true
+                  cp sweepCase/system/snappyHexMeshDict "rejected/$policy-$variant/" || true
+                fi
+              done
+            else
+              rc=$?
+              python3 -B adaptive17.py classify core "$rc"
+              mkdir -p "rejected/$policy-core"
+              cp sweepCase/*.json sweepCase/log.* "rejected/$policy-core/" || true
+              cp sweepCase/system/snappyHexMeshDict "rejected/$policy-core/" || true
+            fi
+            if test -f mesh-qualified; then break; fi
+            rm -rf sweepCase
+          done
+          test -f mesh-qualified
+      - name: Seal only the qualified reconstructed mesh
+        run: |
+          rm -rf sweepCase/processor[0-9]* sweepCase/core-ranks.tar
+          python3 -B adaptive17.py gate
+          tar -cf qualified.tar sweepCase
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: qualified-${{ env.FLOW }}-${{ env.GRID }}
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/qualified.tar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preprocessing-evidence-${{ env.FLOW }}-${{ env.GRID }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/log.compatibility17
+            flusim/benchmark/rejected/
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/system/
+  mesh:
+    needs: [checks, commissioning]
     runs-on: ubuntu-24.04
     timeout-minutes: 210
     strategy:
@@ -31,6 +103,9 @@ jobs:
       matrix:
         flow: [tow-15, oblique-trim, oblique-controls]
         grid: [standard, fine, finer]
+        exclude:
+          - flow: tow-15
+            grid: standard
     env:
       FLOW: ${{ matrix.flow }}
       GRID: ${{ matrix.grid }}
@@ -97,8 +172,8 @@ jobs:
             flusim/benchmark/sweepCase/log.*
             flusim/benchmark/sweepCase/system/
   solve-1:
-    needs: [checks, mesh]
-    if: always() && needs.checks.result == 'success'
+    needs: [checks, commissioning, mesh]
+    if: always() && needs.checks.result == 'success' && needs.commissioning.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     strategy:
@@ -121,7 +196,6 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         id: restore
-        continue-on-error: true
         with:
           name: qualified-${{ matrix.flow }}-${{ matrix.grid }}
           path: flusim/benchmark
@@ -169,8 +243,8 @@ jobs:
             flusim/benchmark/sweepCase/log.*
             flusim/benchmark/sweepCase/steady16-history/*/log.simpleFoam
   solve-2:
-    needs: [checks, solve-1]
-    if: always() && needs.checks.result == 'success'
+    needs: [checks, commissioning, solve-1]
+    if: always() && needs.checks.result == 'success' && needs.commissioning.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     strategy:
@@ -197,6 +271,16 @@ jobs:
         with:
           name: adaptive-checkpoint-${{ matrix.flow }}-${{ matrix.grid }}-1
           path: flusim/benchmark
+      - name: Find completed result if no continuation checkpoint exists
+        uses: actions/download-artifact@v4
+        if: steps.restore.outcome != 'success'
+        with:
+          name: adaptive-final-${{ matrix.flow }}-${{ matrix.grid }}
+          path: flusim/benchmark/complete-proof
+      - name: Require accepted finished case when no checkpoint exists
+        if: steps.restore.outcome != 'success'
+        run: |
+          python3 -c 'import json,pathlib; p=list(pathlib.Path("complete-proof").rglob("point.json")); assert len(p)==1 and json.load(p[0].open())["passed"], "No accepted completed result"; print("Previously finished and accepted; no new CFD started")'
       - name: Restore qualified mesh or verified checkpoint
         if: steps.restore.outcome == 'success'
         run: |
@@ -240,8 +324,8 @@ jobs:
             flusim/benchmark/sweepCase/log.*
             flusim/benchmark/sweepCase/steady16-history/*/log.simpleFoam
   solve-3:
-    needs: [checks, solve-2]
-    if: always() && needs.checks.result == 'success'
+    needs: [checks, commissioning, solve-2]
+    if: always() && needs.checks.result == 'success' && needs.commissioning.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     strategy:
@@ -268,6 +352,16 @@ jobs:
         with:
           name: adaptive-checkpoint-${{ matrix.flow }}-${{ matrix.grid }}-2
           path: flusim/benchmark
+      - name: Find completed result if no continuation checkpoint exists
+        uses: actions/download-artifact@v4
+        if: steps.restore.outcome != 'success'
+        with:
+          name: adaptive-final-${{ matrix.flow }}-${{ matrix.grid }}
+          path: flusim/benchmark/complete-proof
+      - name: Require accepted finished case when no checkpoint exists
+        if: steps.restore.outcome != 'success'
+        run: |
+          python3 -c 'import json,pathlib; p=list(pathlib.Path("complete-proof").rglob("point.json")); assert len(p)==1 and json.load(p[0].open())["passed"], "No accepted completed result"; print("Previously finished and accepted; no new CFD started")'
       - name: Restore qualified mesh or verified checkpoint
         if: steps.restore.outcome == 'success'
         run: |
