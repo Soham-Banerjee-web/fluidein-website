@@ -10,7 +10,7 @@ set +e
 source /usr/lib/openfoam/openfoam2606/etc/bashrc
 set -e
 mkdir -p /tmp/stencil33/Make
-cp stencil33.C /tmp/stencil33/
+cp stencil33.C coverage34.H /tmp/stencil33/
 cd /tmp/stencil33
 printf 'stencil33.C\n\nEXE = /tmp/stencilProbe33\n' > Make/files
 cat >Make/options <<'MAKE'
@@ -33,15 +33,15 @@ if [[ "$TRIAL33" == compare34 ]]; then
             flags=(-debug-switch inverseDistance=3)
         else
             echo 'oversetInterpolation { method cellVolumeWeight; allowHoleDonors false; }' >>system/fvSchemes
-            flags=(-debug-switch cellVolumeWeight=3)
+            flags=()
         fi
         cp system/fvSchemes "$folder/"
         rc=0
-        timeout -k 15s 320s /tmp/stencilProbe33 -tracePair "${flags[@]}" > "$folder/log.stencil" 2>&1 || rc=$?
+        timeout -k 15s 320s /tmp/stencilProbe33 -tracePair -coverage34 "${flags[@]}" > "$folder/log.stencil" 2>&1 || rc=$?
         echo "$rc" > "$folder/status"
         echo "PROBE34 $method status $rc"
         tail -15 "$folder/log.stencil"
-        for output in native33.mask native33.donors 1; do
+        for output in native33.mask native33.donors native33.coverage 1; do
             if test -e "$output"; then mv "$output" "$folder/"; fi
         done
     done

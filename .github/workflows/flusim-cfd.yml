@@ -33,8 +33,9 @@ jobs:
           python3 -B test_adaptive30.py
           python3 -B test_adaptive32.py
           python3 -B test_adaptive33.py
+          python3 -B test_adaptive34.py
           bash -n stencil33.sh
-          python3 -m py_compile patch34.py layers34.py compare34.py collar34.py trace34.py elevator34.py margin33.py pairs33.py focus33.py bridge33.py represent33.py stencil33.py
+          python3 -m py_compile proof34.py patch34.py layers34.py compare34.py collar34.py trace34.py elevator34.py margin33.py pairs33.py focus33.py bridge33.py represent33.py stencil33.py
       - name: Isolate mesh diagnostics from full commissioning
         id: route
         run: |
@@ -42,7 +43,7 @@ jobs:
           import json, os, re
           message=json.load(open(os.environ['GITHUB_EVENT_PATH']))['head_commit']['message']
           replay=re.search(r'\[audit32:(\d+)\]',message)
-          mode=('compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('probe34' if '[probe34]' in message else 'adaptive34' if '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -97,13 +98,13 @@ jobs:
           retention-days: 7
   mesh33:
     needs: checks
-    if: contains(fromJSON('["all33","mesh33","commission","replay33","pairs33","band33","weights33"]'), needs.checks.outputs.mode)
+    if: contains(fromJSON('["all33","mesh33","commission","replay33","pairs33","band33","weights33","compare34","trace34","collar34","adaptive34"]'), needs.checks.outputs.mode)
     runs-on: ubuntu-24.04
     timeout-minutes: 28
     strategy:
       fail-fast: false
       matrix:
-        design: ${{ contains(fromJSON('["pairs33","band33","weights33"]'), needs.checks.outputs.mode) && fromJSON('["standard"]') || fromJSON('["standard","dense"]') }}
+        design: ${{ contains(fromJSON('["pairs33","band33","weights33","compare34","trace34","collar34","adaptive34"]'), needs.checks.outputs.mode) && fromJSON('["standard"]') || fromJSON('["standard","dense"]') }}
     defaults:
       run:
         working-directory: flusim/benchmark
@@ -140,10 +141,10 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Preserve standard benchmark grid for the isolated native stencil check
-        if: success() && matrix.design == 'standard' && contains(fromJSON('["replay33","all33","commission","pairs33","band33","weights33"]'), needs.checks.outputs.mode)
+        if: success() && matrix.design == 'standard' && contains(fromJSON('["replay33","all33","commission","pairs33","band33","weights33","compare34","trace34","collar34","adaptive34"]'), needs.checks.outputs.mode)
         run: tar -cf /tmp/standard33.tar vehicle33/constant/polyMesh vehicle33/0 vehicle33/system vehicle33/assembly33.json
       - uses: actions/upload-artifact@v4
-        if: success() && matrix.design == 'standard' && contains(fromJSON('["replay33","all33","commission","pairs33","band33","weights33"]'), needs.checks.outputs.mode)
+        if: success() && matrix.design == 'standard' && contains(fromJSON('["replay33","all33","commission","pairs33","band33","weights33","compare34","trace34","collar34","adaptive34"]'), needs.checks.outputs.mode)
         with:
           name: standard33-grid
           path: /tmp/standard33.tar
@@ -154,7 +155,7 @@ jobs:
     needs: [checks, mesh33]
     if: >-
       always() && needs.checks.result == 'success' &&
-      contains(fromJSON('["replay33","all33","commission","pairs33","band33","weights33"]'), needs.checks.outputs.mode) &&
+      contains(fromJSON('["replay33","all33","pairs33","band33","weights33"]'), needs.checks.outputs.mode) &&
       needs.mesh33.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 16
@@ -221,8 +222,11 @@ jobs:
             flusim/benchmark/vehicle33/trials/*/fvSchemes
           retention-days: 7
   commission34:
-    needs: checks
-    if: contains(fromJSON('["trace34","collar34","compare34"]'), needs.checks.outputs.mode)
+    needs: [checks, mesh33]
+    if: >-
+      always() && needs.checks.result == 'success' &&
+      (needs.checks.outputs.mode == 'probe34' || (needs.mesh33.result == 'success' &&
+      contains(fromJSON('["trace34","collar34","compare34","adaptive34","commission"]'), needs.checks.outputs.mode)))
     runs-on: ubuntu-24.04
     timeout-minutes: 28
     defaults:
@@ -237,13 +241,16 @@ jobs:
         with:
           name: standard33-grid
           github-token: ${{ github.token }}
-          run-id: 53282148322
+          run-id: ${{ needs.checks.outputs.mode == 'probe34' && '53282148322' || github.run_id }}
           path: /tmp
       - name: Build OpenFOAM donor map without advancing a flow solution
         run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
           tar -xf /tmp/standard33.tar
           mode="${{ needs.checks.outputs.mode }}"
+          case "$mode" in
+            probe34|commission|adaptive34) mode=compare34 ;;
+          esac
           export OPENBLAS_NUM_THREADS=1 FLOW=tow-15 GRID=standard
           python3 -B adaptive17.py make aligned-double
           if [[ "$mode" != trace34 ]]; then
@@ -255,7 +262,7 @@ jobs:
           docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd vehicle33; checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh'
           python3 -B mesh33.py review
           mkdir -p vehicle33/compare/{inverse,volume}
-          docker run --rm -e TRIAL33="${{ needs.checks.outputs.mode }}" --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
+          docker run --rm -e TRIAL33="$mode" --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
           if [[ "$mode" == compare34 ]]; then
             python3 -u -B compare34.py
             exit 0
@@ -939,8 +946,8 @@ jobs:
       needs.native-overset.result == 'success' && needs.fin-pilot.result == 'success' &&
       needs.junction32.result == 'success' && needs.overlap-review.result == 'success' &&
       needs.walls33.result == 'success' && needs.controls33.result == 'success' && needs.mesh33.result == 'success' && needs.review33.result == 'success' &&
-      needs.stencil33.result == 'success'
-    needs: [checks, walls33, controls33, mesh33, review33, stencil33, isolated-review, structured-components, fixed-fixtures, native-overset, fin-pilot, junction32, overlap-review]
+      needs.commission34.result == 'success'
+    needs: [checks, walls33, controls33, mesh33, review33, commission34, isolated-review, structured-components, fixed-fixtures, native-overset, fin-pilot, junction32, overlap-review]
     runs-on: ubuntu-24.04
     defaults:
       run:

@@ -5,10 +5,12 @@
 #include <fstream>
 #include <cmath>
 #include <iomanip>
+#include "coverage34.H"
 using namespace Foam;
 int main(int argc, char *argv[])
 {
     argList::noParallel();
+    argList::addBoolOption("coverage34", "Check opposing calculated cells at both rings");
     argList::addBoolOption("tracePair", "Select diagnostic write index for static classification");
     #include "setRootCase.H"
     #include "createTime.H"
@@ -44,6 +46,7 @@ int main(int argc, char *argv[])
     }
     mask.close();donors.close();
     if(!mask || !donors || nr==0)return 5;
+    if (args.found("coverage34") && !exportOverlap34(mesh,types)) return 6;
     Info<<"STENCIL33 wrote "<<nr<<" native receiver rows"<<endl;
     return 0;
 }

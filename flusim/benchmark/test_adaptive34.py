@@ -1,0 +1,106 @@
+"""Static commissioning regressions. No time advancement or production checkpoint."""
+import unittest
+import numpy as np
+import tempfile,csv,json
+from pathlib import Path
+import trace34,hull33,bridge33,donor33,collar34,layers34,elevator34
+
+class TestAdaptive34(unittest.TestCase):
+    def test_rings_at_seam(self):
+        _,f=hull33.ring_grid(3,4)
+        adj=trace34.adj4(f)
+        for i,row in enumerate(adj):
+            self.assertEqual(len(set(row)),4)
+            for j in row:self.assertIn(i,adj[j])
+        hole=np.zeros(len(f)*6,bool);hole[2]=True
+        inside,out,one,two=trace34.rings(hole,adj,6)
+        self.assertEqual(len(one),6)
+        self.assertTrue((inside==2).all())
+        self.assertTrue(np.array_equal(np.sort(out),one))
+        self.assertFalse(np.intersect1d(one,two).size)
+        self.assertFalse(hole[two].any())
+        self.assertIn(0,two);self.assertIn(4,two)
+        self.assertNotIn(5,two)
+
+    def test_exact_break_and_path(self):
+        v,f=hull33.ring_grid(2,2)
+        nr=7
+        x=(v[:,None]-1)*(np.arange(nr+1)[None,:,None]*.1+1.)
+        n=len(f)*nr
+        filled=np.zeros(n,np.int32);filled[3]=2
+        counts=np.ones(n,np.int32)
+        counts[4:7]=0
+        mask=filled.copy();mask[4:7]=2
+        with tempfile.TemporaryDirectory() as tmp:
+            d=Path(tmp)
+            data={'allCellTypes_patch':filled,'allCellTypes_hole':filled,'allStencil_hole':counts}
+            controls={'foil':(x,f,{})}
+            q=trace34.trace(x,f,controls,data,mask,d)
+            self.assertEqual(q['brokenFaces'],1)
+            self.assertEqual(q['parts']['foil']['radialToFarField'],1)
+            self.assertEqual(q['parts']['foil']['secondWithoutCandidate'],1)
+            with (d/'firstBreaks34.csv').open() as file:rows=list(csv.DictReader(file))
+            self.assertEqual([(int(r['insideCell']),int(r['outsideCell'])) for r in rows],[(3,4)])
+            with self.assertRaises(ValueError):trace34.trace(x,f,controls,data,mask[:-1],d)
+            counts[:]=1;counts[5]=0
+            q=trace34.trace(x,f,controls,data,mask,d)
+            self.assertEqual(q['brokenFaces'],0)
+            self.assertEqual(q['parts']['foil']['secondWithoutCandidate'],1)
+
+    def test_inactive_containing_cell_rejected(self):
+        unit=donor33.UNIT.astype(float)
+        cells=np.array([unit,unit+[1.,0,0]])
+        pts=np.array([[.25,.5,.5],[1.5,.25,.25],[2.04,.5,.5]])
+        live=np.array([False,True])
+        self.assertEqual(layers34.coverage(cells,live,pts).tolist(),[-1,1,-1])
+        self.assertEqual(layers34.coverage(cells,~live,pts).tolist(),[0,-1,-1])
+        self.assertEqual(layers34.coverage(cells,np.zeros(2,bool),pts).tolist(),[-1,-1,-1])
+
+    def test_wall_and_outer_nodes_pinned(self):
+        v=np.array([0,.3,.6,.9,1.,1.01])*1.e-3
+        x=np.zeros((7,len(v),3));x[:,:,0]=v
+        x[:,:,2]=np.arange(7)[:,None]*1.e-2
+        y=collar34.respace(x,3)
+        self.assertTrue(np.array_equal(y[:,[0,-1]],x[:,[0,-1]]))
+        self.assertGreater(np.diff(y[:,:,0]).min(),0)
+        self.assertGreater(np.diff(y[:,:,0]).min(),np.diff(x[:,:,0]).min())
+        with self.assertRaises(ValueError):
+            collar34.geometry(None,'unsupported',x,None)
+
+    def test_native_proof_rejects_missing_and_duplicate_queries(self):
+        import proof34
+        mask=np.zeros(4,int)
+        self.assertEqual(proof34.lookup(np.array([[0,3],[1,-1]]),mask).tolist(),[3,-1,-2,-2])
+        for bad in ([[0,1],[0,3]],[[0,-2]],[[1,4]],[[4,2]]):
+            with self.assertRaises(ValueError):proof34.lookup(np.array(bad),mask)
+
+    def test_second_layer_needs_a_calculated_donor(self):
+        import proof34,mesh33
+        v,f=hull33.ring_grid(2,2)
+        n=len(f)*7
+        q={'cells':n+16,'meshSha256':'synthetic','ranges':{'hull':[0,n]}}
+        table={'hull':(None,f,{'cells':n,'radialLayers':7})}
+        mask=np.zeros(n+16,int)
+        mask[3]=2
+        hits=np.full(n+16,-2)
+        _,_,one,two=trace34.rings(mask[:n]==2,trace34.adj4(f),7)
+        mask[one]=1
+        hits[np.r_[one,two]]=n
+        for j,name in enumerate(mesh33.PARTS[1:]):
+            a=n+4*j
+            table[name]=(None,None,{'radialLayers':4})
+            q['ranges'][name]=[a,a+4]
+            mask[a+3]=1;hits[a+2:a+4]=0
+        self.assertTrue(proof34.proof(table,q,mask,hits)['complete'])
+        for donor in [-1,n+3,0]:
+            hits[two[0]]=donor
+            self.assertFalse(proof34.proof(table,q,mask,hits)['complete'])
+        hits[two[0]]=-2
+        with self.assertRaises(ValueError):proof34.proof(table,q,mask,hits)
+
+    def test_elevator_point_inside_face(self):
+        v=np.array([[0,0,0],[1.,0,.2],[1.,1.,.3],[0.,1.,0.]])
+        self.assertAlmostEqual(elevator34.height(v,np.array([.5,.5])),.125)
+        with self.assertRaises(ValueError):elevator34.height(v,np.array([1.1,.4]))
+
+if __name__=='__main__':unittest.main()

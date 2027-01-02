@@ -79,7 +79,7 @@ def audit(table,meta,mask,stages,dest):
     with (dest/'uncovered34.csv').open('w',newline='') as f:
         w=csv.writer(f);w.writerow(['component','side','layer','cell','x_m','y_m','z_m']);w.writerows(failures)
     out=dict(meshSha256=meta['meshSha256'],parts=regions,complete=complete,solverQualified=False,
-             scope='Neutral assembly. Native states and pre-walk candidate counts with independent trilinear containment in calculated cells. Does not certify motion or flux conservation.')
+             scope='Neutral assembly. Final native states and opposing calculated donor counts with independent trilinear containment in calculated cells. Does not certify motion or flux conservation.')
     (dest/'layers34.json').write_text(json.dumps(out,indent=2,allow_nan=False))
     print('LAYERS34',out,flush=True)
     return out
