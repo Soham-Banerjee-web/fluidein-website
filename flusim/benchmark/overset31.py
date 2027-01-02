@@ -24,7 +24,7 @@ def write(path,body,cls='dictionary'):
     path.parent.mkdir(exist_ok=True,parents=True)
     path.write_text('FoamFile\n{ version 2.0; format ascii; class '+cls+'; object '+path.name+'; }\n'+body+'\n')
 def seq(xs):return str(len(xs))+'\n(\n'+'\n'.join(map(str,xs))+'\n)\n'
-def mesh(root,angle,step):
+def mesh(root,angle,step,plan=None,moving=False):
     src=Path('sweepCase/alternative.msh').read_text()
     x=np.array([list(map(float,l.split()[1:])) for l in src.split('$Nodes\n')[1].split('$EndNodes')[0].splitlines()[1:]])
     a=np.deg2rad(angle);c=np.cos(a);s=np.sin(a)
@@ -36,7 +36,9 @@ def mesh(root,angle,step):
         x=x[:,[0,2,1]]
         x[:,1]*=-1
     x=x@np.array([[c,s,0],[-s,c,0],[0,0,1]])
+    if plan and not joint:raise ValueError('Physical junction plan on other component')
     if joint:
+        import overlap32
         # shell node ordering is a stack of seven per wall vertex
         nxt={};base=set()
         for line in src.split('$Elements\n')[1].split('$EndElements')[0].splitlines()[1:]:
@@ -53,25 +55,40 @@ def mesh(root,angle,step):
         wall=cols[:,:1,:].copy()
         if not np.allclose(np.linalg.norm(cols[:,-1]-wall[:,0],axis=1),.0204,atol=1e-4):
             raise ValueError('Unexpected radial ordering')
-        factor=.30+.70*np.clip((wall[:,:,2]+.095)/.052,0,1)
-        cols[:]=wall+(cols-wall)*factor[:,:,None]
-        # Commanded small rotation is about z. Evaluate all wall and fringe nodes.
-        x[ids]=cols
-        zz=hull(x[:,0:2]+pivot[:2])
-        clearance=x[:,2]+pivot[2]-zz
-        if clearance.min()<.002:raise ValueError('Fringe enters hull buffer')
-        (root/'clearance.json').write_text(json.dumps(dict(minimumNodeGap=float(clearance.min()),rootExtent=.00612,scope='local hull patch, initial nodal check only')))
-    extent=np.array([.34,.16,.56 if kind=='elevator' else .28])
-    if joint:extent=np.array([.32,.116,.28])
-    N=np.ceil(extent/step).astype(int)
-    X,Y,Z=map(int,N)
-    p=np.array(list(product(*(np.linspace(-n*step/2,n*step/2,n+1) for n in N))))
-    if np.any(np.max(abs(x),axis=0)+step*2>=N*step/2):raise ValueError('Insufficient background margin')
-    if joint:
-        b=p.reshape(-1,Z+1,3)
-        bottom=hull(b[:,0,:2]+pivot[:2])-pivot[2]
-        r=np.linspace(0,1,Z+1)
-        b[:,:,2]=bottom[:,None]+(.14-bottom[:,None])*(.48*r+.52*r*r)
+        if plan:
+            cols,metrics=overlap32.shell(plan,cols,pivot,hull)
+            x[ids]=cols
+            elems=[(int(v[1]),int(v[3]),tuple(map(int,v[5:]))) for v in map(str.split,src.split('$Elements\n')[1].split('$EndElements')[0].splitlines()[1:])]
+            overlap32.verify(root,x,ids,pivot,hull,elems,metrics,moving,steps)
+        else:
+            factor=.30+.70*np.clip((wall[:,:,2]+.095)/.052,0,1)
+            cols[:]=wall+(cols-wall)*factor[:,:,None]
+            # Commanded small rotation is about z. Evaluate all wall and fringe nodes.
+            x[ids]=cols
+            zz=hull(x[:,0:2]+pivot[:2])
+            clearance=x[:,2]+pivot[2]-zz
+            if clearance.min()<.002:raise ValueError('Fringe enters hull buffer')
+            (root/'clearance.json').write_text(json.dumps(dict(minimumNodeGap=float(clearance.min()),rootExtent=.00612,scope='local hull patch, initial nodal check only')))
+    if plan:
+        ax,ay,Z=overlap32.axes(plan)
+        X,Y=len(ax)-1,len(ay)-1
+        xy=np.array(list(product(ax,ay)))
+        bottom=hull(xy+pivot[:2])-pivot[2]
+        z=overlap32.background(plan,bottom)
+        p=np.column_stack((np.repeat(xy,Z+1,axis=0),z.ravel()))
+        if max(abs(x[:,0]))>ax[-1]-.008 or max(abs(x[:,1]))>ay[-1]-.008 or max(x[:,2])>.142:raise ValueError('Shell too close to far boundary')
+    else:
+        extent=np.array([.34,.16,.56 if kind=='elevator' else .28])
+        if joint:extent=np.array([.32,.116,.28])
+        N=np.ceil(extent/step).astype(int)
+        X,Y,Z=map(int,N)
+        p=np.array(list(product(*(np.linspace(-n*step/2,n*step/2,n+1) for n in N))))
+        if np.any(np.max(abs(x),axis=0)+step*2>=N*step/2):raise ValueError('Insufficient background margin')
+        if joint:
+            b=p.reshape(-1,Z+1,3)
+            bottom=hull(b[:,0,:2]+pivot[:2])-pivot[2]
+            r=np.linspace(0,1,Z+1)
+            b[:,:,2]=bottom[:,None]+(.14-bottom[:,None])*(.48*r+.52*r*r)
     off=len(p);p=np.vstack([p,x])
     def idx(i,j,k):return (i*(Y+1)+j)*(Z+1)+k
     delta=tuple(idx(i,j,k) for k in [0,1] for i,j in [(0,0),(1,0),(1,1),(0,1)])
@@ -111,9 +128,9 @@ def mesh(root,angle,step):
     write(path/'neighbour',seq([j for i,j,v in internal[:nb]]),'labelList')
     write(path/'cellZones','1\n(\nfin { type cellZone; cellLabels List<label> '+seq(range(bg,count))+'; }\n)','regIOobject')
     return bg,count
-def setup(root,angle,step,moving):
+def setup(root,angle,step,moving,plan=None):
     root.mkdir(exist_ok=True)
-    bg,total=mesh(root,angle,step)
+    bg,total=mesh(root,angle,step,plan,moving)
     sysdir=root/'system';const=root/'constant'
     mode=os.environ.get('SEARCH_MODE','fine') if joint else 'native'
     divisions={'native':None,'fine':(320,116,320),'dense':(512,192,512)}[mode]
@@ -124,6 +141,10 @@ libs ("liboverset.so");
 functions {
  loads {type forces; libs (forces); patches (rudder); rho rhoInf; rhoInf 1025; CofR (0 0 0); writeControl timeStep; writeInterval 1; log true;}
 }""")
+    if plan:
+        control=sysdir/'controlDict'
+        control.write_text(control.read_text().replace('functions {','''functions {
+ maskAudit {type writeObjects; libs (utilityFunctionObjects); objects (cellMask interpolatedCells); writeOption anyWrite; writeControl timeStep; writeInterval 1;}'''))
     write(sysdir/'fvSchemes',"""ddtSchemes { default Euler; }
 gradSchemes { default Gauss linear; }
 divSchemes { default none; div(phi,U) Gauss upwind; div((nuEff*dev2(T(grad(U))))) Gauss linear; }
@@ -168,5 +189,5 @@ boundaryField {{
             path.write_text(path.read_text().replace(' sides {',' hull { type '+wall+'; }\n sides {'))
     for path in (root/'0'/'U',root/'0'/'p',root/'0'/'zoneID',root/'constant/polyMesh/boundary',sysdir/'controlDict'):
         path.write_text(path.read_text().replace('rudder',part).replace('endTime 0.0008;',f'endTime {steps*.0001:.10f};').replace('writeInterval 8;',f'writeInterval {steps};'))
-    (root/'pilot.json').write_text(json.dumps(dict(searchMode=mode,divisions=divisions,surface=kind,steps=steps,angle=angle,moving=moving,backgroundSpacing=step,cells=total,backgroundCells=bg,vehicleQualified=False,scope='local STL pilot, assumed centre hinge, laminar startup')))
-if __name__=='__main__':prepare();setup(Path('fin30'),int(sys.argv[1]),float(sys.argv[2]),bool(int(sys.argv[3])))
+    (root/'pilot.json').write_text(json.dumps(dict(plan=plan,searchMode=mode,divisions=divisions,surface=kind,steps=steps,angle=angle,moving=moving,backgroundSpacing=step,cells=total,backgroundCells=bg,vehicleQualified=False,scope='local STL pilot, assumed centre hinge, laminar startup')))
+if __name__=='__main__':prepare();setup(Path('fin30'),int(sys.argv[1]),float(sys.argv[2]),bool(int(sys.argv[3])),os.environ.get('PLAN32') if joint else None)
