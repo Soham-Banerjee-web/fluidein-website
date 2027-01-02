@@ -1,4 +1,4 @@
-name: Flusim Adaptive32 junction and commissioning
+name: Flusim Adaptive33 vehicle mesh and controls
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
-          python3 -m py_compile split32.py gate32.py audit31.py prefix31.py frame32.py mask32.py overset31.py overlap32.py opt31.py component30.py junction30.py section30.py probe30.py overset30.py audit30.py gate30.py topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
+          python3 -m py_compile controls33.py split32.py gate32.py audit31.py prefix31.py frame32.py mask32.py overset31.py overlap32.py opt31.py component30.py junction30.py section30.py probe30.py overset30.py audit30.py gate30.py topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
           bash -n adaptive17.sh
           python3 -B test_adaptive24.py
           python3 -B test_adaptive25.py
@@ -39,7 +39,9 @@ jobs:
           import json, os, re
           message=json.load(open(os.environ['GITHUB_EVENT_PATH']))['head_commit']['message']
           replay=re.search(r'\[audit32:(\d+)\]',message)
-          mode=('audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
+          mode=('controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+                'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
+                'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
                 'components' if '[component-only]' in message or '[orientation]' in message else 'commission')
           if mode=='audit' and not replay:raise ValueError('Missing run ID')
@@ -47,6 +49,53 @@ jobs:
               print('mode='+mode,file=f)
               print('replay='+(replay.group(1) if replay else os.environ['GITHUB_RUN_ID']),file=f)
           PY
+  controls33:
+    needs: checks
+    if: contains(fromJSON('["all33","controls33","commission"]'), needs.checks.outputs.mode)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 39
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        surface: [aileron_port, aileron_starboard, elevator]
+    env:
+      FLOW: tow-15
+      GRID: standard
+      SURFACE: ${{ matrix.surface }}
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Generate the moving surface at its model hinge
+        run: |
+          python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
+          if [[ "$SURFACE" == elevator ]]; then python3 -m pip install --user --break-system-packages --index-url https://download.pytorch.org/whl/cpu torch==2.7.1; fi
+          python3 -B adaptive17.py make aligned-double
+          python3 -B controls33.py prepare 0.004 0
+      - name: Native grid and Courant-controlled local pilot
+        run: |
+          docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd fin30; checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh; grep -q "^Mesh OK" log.mesh; overPimpleDyMFoam 2>&1 | tee log.solve'
+          python3 -B controls33.py audit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: control33-${{ matrix.surface }}
+          path: |
+            flusim/benchmark/fin30/*.json
+            flusim/benchmark/fin30/system/
+            flusim/benchmark/fin30/constant/dynamicMeshDict
+            flusim/benchmark/fin30/log.*
+            flusim/benchmark/fin30/postProcessing/
+            flusim/benchmark/fin30/0.*/cellMask
+            flusim/benchmark/fin30/0.*/interpolatedCells
+          retention-days: 7
+          if-no-files-found: error
   fixed-fixtures:
     if: needs.checks.outputs.mode == 'commission'
     needs: checks

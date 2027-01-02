@@ -25,7 +25,7 @@ def write(path,body,cls='dictionary'):
     path.parent.mkdir(exist_ok=True,parents=True)
     path.write_text('FoamFile\n{ version 2.0; format ascii; class '+cls+'; object '+path.name+'; }\n'+body+'\n')
 def seq(xs):return str(len(xs))+'\n(\n'+'\n'.join(map(str,xs))+'\n)\n'
-def mesh(root,angle,step,plan=None,moving=False):
+def mesh(root,angle,step,plan=None,moving=False,control=None):
     src=Path('sweepCase/alternative.msh').read_text()
     x=np.array([list(map(float,l.split()[1:])) for l in src.split('$Nodes\n')[1].split('$EndNodes')[0].splitlines()[1:]])
     a=np.deg2rad(angle);c=np.cos(a);s=np.sin(a)
@@ -37,9 +37,9 @@ def mesh(root,angle,step,plan=None,moving=False):
         x=x[:,[0,2,1]]
         x[:,1]*=-1
     if plan and not joint:raise ValueError('Physical junction plan on other component')
-    frame=frame32.model(Path('sweepCase'),pivot) if plan else None
+    frame=frame32.model(Path('sweepCase'),pivot) if plan else control
     origin=np.asarray(frame['hingeLocalM']) if plan else np.zeros(3)
-    x=frame32.rotate(x,origin,a)
+    x=frame32.rotate(x,origin,a*(control['axisLocal'][2] if control else 1))
     if joint:
         import overlap32
         # shell node ordering is a stack of seven per wall vertex
@@ -100,6 +100,7 @@ def mesh(root,angle,step,plan=None,moving=False):
         if joint:extent=np.array([.32,.116,.28])
         N=np.ceil(extent/step).astype(int)
         X,Y,Z=map(int,N)
+        if control:control['shape']=[X,Y,Z]
         p=np.array(list(product(*(np.linspace(-n*step/2,n*step/2,n+1) for n in N))))
         if np.any(np.max(abs(x),axis=0)+step*2>=N*step/2):raise ValueError('Insufficient background margin')
         if joint:
@@ -130,7 +131,7 @@ def mesh(root,angle,step,plan=None,moving=False):
     if joint:patches['hull'] = []
     for key,(i,v) in faces.items():
         t=tags[key] if i>=bg else 'inlet' if key[-1]<(Y+1)*(Z+1) else 'outlet' if key[0]>=idx(X,0,0) else 'sides'
-        if plan and t in ('inlet','outlet'):
+        if frame and t in ('inlet','outlet'):
             t='inlet' if t=='outlet' else 'outlet'
         if joint and i<bg and all(m%(Z+1)==0 for m in v):t='hull'
         patches[t].append((i,-1,v))
@@ -148,9 +149,9 @@ def mesh(root,angle,step,plan=None,moving=False):
     write(path/'neighbour',seq([j for i,j,v in internal[:nb]]),'labelList')
     write(path/'cellZones','1\n(\nfin { type cellZone; cellLabels List<label> '+seq(range(bg,count))+'; }\n)','regIOobject')
     return bg,count,frame
-def setup(root,angle,step,moving,plan=None):
+def setup(root,angle,step,moving,plan=None,control=None):
     root.mkdir(exist_ok=True)
-    bg,total,frame=mesh(root,angle,step,plan,moving)
+    bg,total,frame=mesh(root,angle,step,plan,moving,control)
     sysdir=root/'system';const=root/'constant'
     mode=os.environ.get('SEARCH_MODE','fine') if joint else 'native'
     divisions={'native':None,'fine':(320,116,320),'dense':(512,192,512)}[mode]
@@ -161,7 +162,7 @@ libs ("liboverset.so");
 functions {
  loads {type forces; libs (forces); patches (rudder); rho rhoInf; rhoInf 1025; CofR (0 0 0); writeControl timeStep; writeInterval 1; log true;}
 }""")
-    if plan:
+    if frame:
         control=sysdir/'controlDict'
         control.write_text(control.read_text().replace('functions {','''functions {
  maskAudit {type writeObjects; libs (utilityFunctionObjects); objects (cellMask interpolatedCells); writeOption anyWrite; writeControl timeStep; writeInterval 1;}'''))
