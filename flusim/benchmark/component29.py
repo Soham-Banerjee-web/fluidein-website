@@ -6,7 +6,7 @@ def build(case,kind,n):
     if kind=='gap':gap29.gapmesh(case,n)
     elif kind=='junction':junction29.generate(case,n)
     elif kind in plan and plan[kind]['method'] in ('hull-O','section-C'):
-        body29.generate(case,n,24 if kind=='hull' else 6,kind)
+        body29.generate(case,n,24 if kind=='hull' else (3 if kind in ('part_rudder','part_elevator') else 6),kind)
     else:raise ValueError('Unsupported component')
 def assess(case,kind,n):
     log=(case/'log.checkMesh').read_text()

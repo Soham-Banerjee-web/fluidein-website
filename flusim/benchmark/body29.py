@@ -34,7 +34,7 @@ def generate_trial(case,n=24,nr=18,strength=.2,name='hull'):
         wall,normal=cache[key]
         if k==0:radii.append(float(wall))
         # Constant normal distance creates a near-body shell. It cannot serve as the complete exterior domain.
-        alpha=(k/nr)**1.15
+        alpha=(k/nr)**(1. if name in ('part_rudder','part_elevator') else 1.15)
         x=center+d*wall+alpha*strength*min(scale)*normal
         i=len(pts)+1;nodes[token]=i;pts[i]=tuple(x);return i
     for dim in range(3):
@@ -85,4 +85,5 @@ def generate(case,n=24,nr=18,name='hull'):
             rejected.append(strength)
     raise ValueError('All normal-guided candidates inverted')
 if __name__=='__main__':generate(Path(sys.argv[1]))
+
 

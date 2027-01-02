@@ -30,6 +30,7 @@ def generate(case,n):
     ceiling=hp[:,2].max()+4*gap
     top=rp[:,2].max()+4*gap
     lower=hp[:,2].min()-6*gap
+    nr=max(3,(n+1)//2)
     pts={};elems=[];shared={};links={};samples={}
     # The common separator follows stern taper. Exact same nodes are used by both blocks.
     def sep(x,y):
@@ -45,10 +46,10 @@ def generate(case,n):
                 i,j,l=key;x=X[i];y=Y[j];z=Z[l];plane=sep(x,y)
                 outer=np.array([x,y,(lower+(plane-lower)*z) if tag==4 else plane+(top-plane)*z])
                 wall=hit(outer);ids=[]
-                for r in range(n+1):
-                    point=wall+(outer-wall)*(r/n)**1.15
+                for r in range(nr+1):
+                    point=wall+(outer-wall)*(r/nr)
                     token=(round(x,12),round(y,12))
-                    joint=(r==n and ((tag==4 and l==size[2] and xmin-1e-10<x<xmax+1e-10 and abs(y)<width+1e-10) or (tag==5 and l==0)))
+                    joint=(r==nr and ((tag==4 and l==size[2] and xmin-1e-10<x<xmax+1e-10 and abs(y)<width+1e-10) or (tag==5 and l==0)))
                     if joint and tag==5:
                         idx=shared[token]
                         if np.linalg.norm(pts[idx]-point)>1e-12:raise ValueError('Joint coordinate mismatch')
@@ -67,7 +68,7 @@ def generate(case,n):
                             t=[0]*3;t[dim]=side;t[u]=a;t[v]=b;return tuple(t)
                         face=[key(i,j),key(i+1,j),key(i+1,j+1),key(i,j+1)]
                         if not side:face.reverse()
-                        ids=[tuple(node(a,k) for a in face) for k in range(n+1)]
+                        ids=[tuple(node(a,k) for a in face) for k in range(nr+1)]
                         elems.append((3,tag,ids[0][::-1]))
                         for a,b in zip(ids,ids[1:]):elems.append((5,100,a+b))
                         if dim==2 and set(ids[-1])<=joint_ids(shared,ids[-1]):
@@ -80,7 +81,7 @@ def generate(case,n):
     block(5,'part_rudder',np.linspace(xmin,xmax,n+1),np.linspace(-width,width,n+1),np.linspace(0,1,n+1))
     if len(links)!=n*n or any(a!=[4,5] for a in links.values()):raise ValueError('Unpaired joint')
     h=np.array([v for t,m,v in elems if t==5])-1;p=np.array(list(pts.values()))
-    ok=bool(elliptic23.positive(p,h));audit=dict(sharedQuads=len(links),cells=len(h),wallSamples=samples,positiveCorners=ok,scope='two-body local block experiment, outer surfaces are artificial; no flow authorisation')
+    ok=bool(elliptic23.positive(p,h));audit=dict(radialLayers=nr,sharedQuads=len(links),cells=len(h),wallSamples=samples,positiveCorners=ok,scope='two-body local block experiment, outer surfaces are artificial; no flow authorisation')
     (case/'junction29.json').write_text(json.dumps(audit,indent=2))
     if not ok:raise ValueError('Invalid corner Jacobian')
     pts,q=elliptic23.smooth(pts,elems,iters=12);audit['smoothing']=q
