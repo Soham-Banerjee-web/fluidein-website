@@ -14,11 +14,9 @@ def rebuild(case,ds=.014):
     ref,_=fixture20.foil()
     require(len(original)==len(ref) and cKDTree(original).query(ref)[0].max()<1e-7,'Unexpected source foil')
     source=np.asarray(ref[:80],np.float32).astype(float)[:,:2]
-    ring=[]
-    for a,b in zip(source,np.roll(source,-1,axis=0)):
-        n=math.ceil(np.linalg.norm(b-a)/ds)
-        ring.extend(a+(b-a)*j/n for j in range(n))
-    ring=np.asarray(ring);N=len(ring)
+    # Keep the exact original 80-vertex perimeter. Splitting straight
+    # panel edges before float32 STL export can create tiny cap folds.
+    ring=source.copy();N=len(ring)
     # Fill each convex cap without the old 0.6 m fan diagonals.
     hull=ConvexHull(source).equations
     inside=np.mgrid[0:1:ds,-.06:.06:ds].reshape(2,-1).T

@@ -549,7 +549,7 @@ jobs:
           mv sweepCase hybridWork
           mv coreWork sweepCase
           rc=0
-          RUN=steady17-import20-core24 bash docker13.sh || rc=$?
+          RUN=steady17-import20-core24 bash docker13.sh || { tail -30 sweepCase/log.surfaceCheck; exit 1; }
           python3 -B conforming20.py patch sweepCase || rc=$?
           RUN=steady17-check24-core bash docker13.sh || rc=$?
           mv sweepCase core32
@@ -566,6 +566,7 @@ jobs:
           name: diagnostic33-gmsh-${{ matrix.method }}
           path: |
             flusim/benchmark/core32/log.*
+            flusim/benchmark/*/selfInterPoints.obj
             flusim/benchmark/hybridWork/*.json
             flusim/benchmark/sweepCase/*.json
             flusim/benchmark/sweepCase/log.*
