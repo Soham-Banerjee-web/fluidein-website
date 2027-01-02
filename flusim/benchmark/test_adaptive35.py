@@ -70,6 +70,21 @@ class Controls(unittest.TestCase):
         for kind,mode in pairs:case35.plan(kind,mode)
         with self.assertRaises(ValueError):case35.plan('hull','flow')
 
+    def test_motion_level_policy(self):
+        matrix=review35.matrix()
+        self.assertEqual(len(matrix),21)
+        for entry in matrix:
+            k,m,l=entry['part'],entry['stage'],entry['refine']
+            p=case35.plan(k,m,l)
+            if m=='sweep':
+                self.assertLess(max(abs(s['amplitude']*s['omega'])*p['dt'] for s in p['poses'].values()),1)
+                self.assertEqual(l,2 if k in ('combined','reversal') else 1)
+            elif E in p['poses']:
+                self.assertLessEqual(p['dt'],1.e-5)
+        self.assertEqual(review35.test_id('elevator','stroke'),'elevator-stroke-4')
+        self.assertEqual(review35.test_id('port','flow'),'port-flow-1')
+        with self.assertRaises(ValueError):review35.sampling('combined','sweep',8)
+
     def test_topology(self):
         f=np.array([[0,1,4,3],[1,2,5,4]],dtype=np.int32)
         limits=np.array([0,1,2,0,1,2]),0,2
@@ -132,8 +147,8 @@ class Quality(unittest.TestCase):
     def test_only_real_loaded_full_strokes_unlock(self):
         records={}
         for k,parts in grid35.SETS.items():
-            records[k+'-sweep-1']=dict(passed=True,digest=k)
-            records[k+'-stroke-1']=dict(mode='stroke',passed=True,digest=k,diagnostics=dict(switchSamples=2),
+            records[review35.test_id(k,'sweep')]=dict(passed=True,digest=k)
+            records[review35.test_id(k,'stroke')]=dict(mode='stroke',passed=True,digest=k,diagnostics=dict(switchSamples=2),
                 componentCheck={'ok':True},flow={'ok':True},motion={p:dict(minDeg=-5,maxDeg=5,reversals=2) for p in parts})
         self.assertTrue(review35.release(records))
         trial=records['port-stroke-1']
@@ -155,7 +170,7 @@ class Quality(unittest.TestCase):
                 kind,mode,_=p.name.split('-')[1:]
                 return dict(kind=kind,mode=mode,passed=True,checks={},digest=kind+('x' if mode=='deflected' else ''))
             def load(p):
-                return dict(refine=1) if p.name=='case35.json' else fake(p.parent)
+                return dict(refine=int(p.parent.name.split('-')[-1])) if p.name=='case35.json' else fake(p.parent)
             with patch.object(review35,'review',side_effect=fake),patch.object(review35,'read',side_effect=load):
                 result=review35.collect(folder)
                 self.assertTrue(result['passed'])

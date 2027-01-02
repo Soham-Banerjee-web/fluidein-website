@@ -13,6 +13,7 @@ jobs:
       base34: ${{ steps.route.outputs.base34 }}
       angles: ${{ steps.route.outputs.angles }}
       long35: ${{ steps.route.outputs.long35 }}
+      motion35: ${{ steps.route.outputs.motion35 }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -55,13 +56,15 @@ jobs:
           if '[commission35' in message and not long:raise ValueError('Specify the full-stroke evidence run')
           poses=re.search(r'\[poses34:(\d+):(\d+)(?::(0|-?0\.092|-?5))?\]',message)
           if '[poses34' in message and not poses:raise ValueError('Use [poses34:standardRun:neutralRun]')
-          mode=('finewater35' if '[finewater35]' in message else 'diagnostics35' if '[diagnostics35]' in message else 'suite35' if '[suite35]' in message else 'build35' if '[build35]' in message else 'freeze35' if '[freeze35]' in message else 'poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('diagnostics35' if '[diagnostics35]' in message else 'suite35' if '[suite35]' in message else 'build35' if '[build35]' in message else 'freeze35' if '[freeze35]' in message else 'poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
                 'components' if '[component-only]' in message or '[orientation]' in message else 'commission')
           if mode=='audit' and not replay:raise ValueError('Missing run ID')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              from review35 import matrix
+              print('motion35='+json.dumps(matrix(),separators=(',',':')),file=f)
               print('mode='+mode,file=f)
               print('long35='+(long.group(1) if long else ''),file=f)
               angles=[poses.group(3)] if poses and poses.group(3) else ['-0.092','0.092','-5','5']
@@ -309,7 +312,7 @@ jobs:
     needs: [checks, instrument35, freeze35]
     if: needs.checks.outputs.mode == 'suite35' || needs.checks.outputs.mode == 'commission'
     runs-on: ubuntu-24.04
-    timeout-minutes: 95
+    timeout-minutes: 345
     defaults:
       run:
         working-directory: flusim/benchmark
@@ -317,28 +320,7 @@ jobs:
       fail-fast: false
       max-parallel: 14
       matrix:
-        include:
-          - {part: rudder, stage: sweep, refine: 1}
-          - {part: rudder, stage: flow, refine: 1}
-          - {part: elevator, stage: sweep, refine: 1}
-          - {part: elevator, stage: flow, refine: 1}
-          - {part: port, stage: sweep, refine: 1}
-          - {part: port, stage: flow, refine: 1}
-          - {part: starboard, stage: sweep, refine: 1}
-          - {part: starboard, stage: flow, refine: 1}
-          - {part: aileron, stage: sweep, refine: 1}
-          - {part: aileron, stage: flow, refine: 1}
-          - {part: combined, stage: sweep, refine: 1}
-          - {part: combined, stage: flow, refine: 1}
-          - {part: reversal, stage: sweep, refine: 1}
-          - {part: reversal, stage: flow, refine: 1}
-          - {part: rudder, stage: fixed, refine: 1}
-          - {part: rudder, stage: deflected, refine: 1}
-          - {part: elevator, stage: deflected, refine: 1}
-          - {part: port, stage: deflected, refine: 1}
-          - {part: starboard, stage: deflected, refine: 1}
-          - {part: rudder, stage: repeat, refine: 1}
-          - {part: port, stage: repeat, refine: 1}
+        include: ${{ fromJSON(needs.checks.outputs.motion35) }}
     env:
       MODE35: ${{ matrix.stage }}
       PART35: ${{ matrix.part }}
@@ -409,7 +391,7 @@ jobs:
         if: needs.checks.outputs.mode == 'commission' && needs.checks.outputs.long35 != ''
         uses: actions/download-artifact@v4
         with:
-          pattern: result35-*-stroke-1
+          pattern: result35-*-stroke-*
           github-token: ${{ github.token }}
           run-id: ${{ needs.checks.outputs.long35 }}
           path: flusim/benchmark/results35
@@ -428,67 +410,6 @@ jobs:
           name: motion-review35
           path: flusim/benchmark/review35.json
           if-no-files-found: error
-  step35:
-    needs: checks
-    if: needs.checks.outputs.mode == 'finewater35'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 125
-    defaults:
-      run:
-        working-directory: flusim/benchmark
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        include:
-          - {part: elevator, stage: flow, refine: 4}
-    env:
-      MODE35: ${{ matrix.stage }}
-      PART35: ${{ matrix.part }}
-      REFINE35: ${{ matrix.refine }}
-      OPENBLAS_NUM_THREADS: 1
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: flusim/benchmark
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: neutral35
-          github-token: ${{ github.token }}
-          run-id: 53297928254
-          path: flusim/benchmark/frozen35
-      - uses: actions/download-artifact@v4
-        with:
-          name: track35
-          github-token: ${{ github.token }}
-          run-id: 53300905506
-          path: flusim/benchmark
-      - name: Build local commissioning domain and hinge motion
-        run: |
-          python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
-          python3 -B case35.py "$PART35" "$MODE35" "$REFINE35"
-      - name: Run OpenFOAM with live coverage and flux monitors
-        run: |
-          docker run --rm -e MODE35 --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb run35.sh
-      - name: Review every completed time index
-        if: always()
-        run: |
-          python3 -u -B audit35.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: result35-${{ matrix.part }}-${{ matrix.stage }}-${{ matrix.refine }}
-          retention-days: 7
-          if-no-files-found: error
-          path: |
-            flusim/benchmark/moving35/*.json
-            flusim/benchmark/moving35/*.csv
-            flusim/benchmark/moving35/*.npz
-            flusim/benchmark/moving35/log.*
-            flusim/benchmark/moving35/system/
-            flusim/benchmark/moving35/constant/dynamicMeshDict
-            flusim/benchmark/moving35/postProcessing/
   instrument35:
     needs: checks
     if: contains(fromJSON('["build35","suite35","commission","diagnostics35"]'), needs.checks.outputs.mode)
