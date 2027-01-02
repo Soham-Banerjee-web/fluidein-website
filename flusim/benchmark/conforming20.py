@@ -201,6 +201,18 @@ def generate(case,mode,grid):
         elems.append((4,100,t if v>0 else (t[0],t[2],t[1],t[3])))
     positive=[(f,m) for f,m in boundary if m!=0]
     need(all(m in names and m!=100 for f,m in positive),'Unknown boundary tag')
+    if os.environ.get('GMSH32_SPLIT')=='1':
+        # Export exactly the post-repair core, before any new prism nodes.
+        # This diagnostic has an offset inner surface, never a vehicle wall.
+        need(backend=='gmsh' and mode=='hybrid' and meta.get('fixtureOnly')=='foil',
+             'Core comparison is restricted to the synthetic foil')
+        used={i for _,_,face in elems for i in face}
+        need(all(i in used for f,_ in positive for i in f),'Detached core boundary')
+        msh(case/'core32.msh',{i:pts[i] for i in sorted(used)},
+            elems+[(2,m,f) for f,m in positive],names)
+        dump(case/'split32.json',dict(coreTets=len(elems),interfaceFaces=sum(m>=4 for f,m in positive),
+             sha256=hashlib.sha256((case/'core32.msh').read_bytes()).hexdigest(),
+             fullVehicle=False,scope='Isolated tetra core from the same hybrid construction'))
     if mode=='tetra':
         elems.extend((2,m,f) for f,m in positive)
     else:
@@ -278,6 +290,3 @@ if __name__=='__main__':
     elif action=='patch':patch(case)
     elif action=='seal':seal(case)
     else:raise ValueError(action)
-
-
-

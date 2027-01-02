@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
-          python3 -m py_compile gate32.py audit31.py prefix31.py frame32.py mask32.py overset31.py overlap32.py opt31.py component30.py junction30.py section30.py probe30.py overset30.py audit30.py gate30.py topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
+          python3 -m py_compile split32.py gate32.py audit31.py prefix31.py frame32.py mask32.py overset31.py overlap32.py opt31.py component30.py junction30.py section30.py probe30.py overset30.py audit30.py gate30.py topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
           bash -n adaptive17.sh
           python3 -B test_adaptive24.py
           python3 -B test_adaptive25.py
@@ -422,6 +422,7 @@ jobs:
       matrix:
         method: [limited]
     env:
+      GMSH32_SPLIT: 1
       GMSH32_CORE: bounded-fine
       GMSH31: ${{ matrix.method }}
       MESH24_BACKEND: gmsh
@@ -435,23 +436,39 @@ jobs:
         with:
           sparse-checkout: flusim/benchmark
           persist-credentials: false
-      - name: Compare bounded Gmsh generators on locked foil
+      - name: Generate a matched tetrahedral core and hybrid for the locked foil
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libglu1-mesa
           python3 -m pip install --user --break-system-packages gmsh==4.14.1 numpy==2.2.6 scipy==1.15.3
           python3 -B adaptive17.py make aligned-double
           python3 -B fixture20.py sweepCase foil
+          cp -a sweepCase coreWork
           timeout -k 30s 1800s python3 -u -B conforming20.py generate sweepCase hybrid standard >sweepCase/log.alternativeGenerate 2>&1 || { rc=$?; tail -25 sweepCase/log.alternativeGenerate; exit "$rc"; }
+      - name: Compare both native mesh reports without releasing a vehicle mesh
+        run: |
+          cp sweepCase/core32.msh coreWork/alternative.msh
+          mv sweepCase hybridWork
+          mv coreWork sweepCase
+          rc=0
+          RUN=steady17-import20-core24 bash docker13.sh || rc=$?
+          python3 -B conforming20.py patch sweepCase || rc=$?
+          RUN=steady17-check24-core bash docker13.sh || rc=$?
+          mv sweepCase core32
+          mv hybridWork sweepCase
           RUN=steady17-import20-hybrid24 bash docker13.sh
           python3 -B conforming20.py patch sweepCase
-          RUN=steady17-check24-hybrid bash docker13.sh
+          RUN=steady17-check24-hybrid bash docker13.sh || rc=$?
+          python3 -B split32.py
+          test "$rc" = 0
           python3 -B conforming20.py seal sweepCase
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: diagnostic32-gmsh-${{ matrix.method }}
           path: |
+            flusim/benchmark/core32/log.*
+            flusim/benchmark/hybridWork/*.json
             flusim/benchmark/sweepCase/*.json
             flusim/benchmark/sweepCase/log.*
           retention-days: 7
