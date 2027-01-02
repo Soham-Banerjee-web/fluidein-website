@@ -1,5 +1,5 @@
 """Conforming PLC tetra/prism alternative, with exact interface matching and strict import audit."""
-import json,math,re,subprocess,sys,hashlib
+import json,math,re,subprocess,sys,hashlib,os
 from pathlib import Path
 from collections import Counter
 import surface20 as s
@@ -121,8 +121,15 @@ def generate(case,mode,grid):
     dump(case/'geometry20.json',rows)
     # -Y on hybrid preserves every prism/tetra interface node and triangle.
     opts='-pq1.4/10a'+str(limit)+'S1500000'+('Y' if mode=='hybrid' else '')
-    subprocess.run(['tetgen',opts,'plc.poly'],cwd=case,check=True,timeout=1800)
-    pts,tet,boundary=readmesh(case)
+    backend=os.environ.get('MESH24_BACKEND','tetgen')
+    if backend=='gmsh':
+        import interface24
+        pts,tet,boundary=interface24.generate(case,p,faces,limit)
+    elif backend=='tetgen':
+        subprocess.run([os.environ.get('MESH24_TETGEN','tetgen'),opts,'plc.poly'],cwd=case,check=True,timeout=1800)
+        pts,tet,boundary=readmesh(case)
+    else:raise ValueError('Unknown constrained backend')
+    dump(case/'interface24.json',dict(backend=backend,coreTetrahedra=len(tet),scope='core generated; exact interface and imported gates still required'))
     import optimize21
     import construction22
     import fv22
@@ -152,8 +159,8 @@ def generate(case,mode,grid):
     else:
         expected={tuple(sorted(i+1 for i in f)) for f,m in faces if m>=4}
         actual={tuple(sorted(f)) for f,m in positive if m>=4}
-        need(expected==actual,'TetGen changed prism interface; reject hybrid')
-        for i,v in enumerate(p,1):need(i in pts and s.norm(s.sub(v,pts[i]))<1e-9,'TetGen renumbered/modified interface')
+        need(expected==actual,'Mesher changed prism interface; reject hybrid')
+        for i,v in enumerate(p,1):need(i in pts and s.norm(s.sub(v,pts[i]))<1e-9,'Mesher renumbered/modified interface')
         elems.extend((2,m,f) for f,m in positive if m<4)
         nid=max(pts)+1
         for name,(marker,off,p0,f,normals,h,columns) in shells.items():

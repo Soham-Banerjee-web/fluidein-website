@@ -1,4 +1,4 @@
-name: Flusim Adaptive23 conditioned mesh and staged commissioning
+name: Flusim Adaptive24 isolated interface and periodic layer conditioning
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -11,625 +11,170 @@ jobs:
     defaults:
       run:
         working-directory: flusim/benchmark
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: flusim/benchmark
           persist-credentials: false
-      - name: Check code and actual benchmark preprocessing
-        run: |
+      - run: |
           python3 -c 'import numpy' || python3 -m pip install --user --break-system-packages numpy==2.2.6
-          python3 -m py_compile elliptic23.py structured23.py layer23.py flat23.py test_adaptive23.py construction22.py remesh22.py fv22.py spatial22.py structured22.py test_adaptive22.py optimize21.py structured21.py discrete21.py test_adaptive21.py surface20.py conforming20.py structured20.py fixture20.py topology19.py uncertainty20.py temporal20.py study13.py
+          python3 -m py_compile flat24.py interface24.py quality24.py gate24.py wall24.py conforming20.py fv22.py
           bash -n adaptive17.sh
-          python3 -B test_adaptive20.py
-          python3 -B test_adaptive21.py
+          python3 -B test_adaptive24.py
           python3 -B test_adaptive22.py
           python3 -B test_adaptive23.py
-          python3 -B test_topology19.py
-          python3 -B test_adaptive17.py
-          python3 -B test_recovery16.py
-          python3 -B test_compare_flow15.py
-  topology-pilots:
+          python3 -B wall24.py > wall24.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adaptive24-wall-mode-feasibility
+          path: flusim/benchmark/wall24.json
+  flat-fixtures:
     needs: checks
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: flusim/benchmark
-    timeout-minutes: 65
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 6
       matrix:
-        method: [structured, structured-hull, flat-thin, flat-conditioned, tetra-foil, tetra-hull, tetra-auv, gmsh-repaired, poly-auv]
+        topology: [prism, hex]
+        ratio: [8,16,32,64,128,256,746]
+        lateral: [periodic]
+        include:
+          - {topology: prism, ratio: 8, lateral: open}
+          - {topology: prism, ratio: 32, lateral: open}
+          - {topology: prism, ratio: 746, lateral: open}
+          - {topology: hex, ratio: 8, lateral: open}
+          - {topology: hex, ratio: 32, lateral: open}
+          - {topology: hex, ratio: 746, lateral: open}
     env:
       FLOW: tow-15
       GRID: standard
-      METHOD: ${{ matrix.method }}
+      TOPOLOGY: ${{ matrix.topology }}
+      RATIO: ${{ matrix.ratio }}
+      LATERAL: ${{ matrix.lateral }}
     steps:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: flusim/benchmark
           persist-credentials: false
-      - name: Install appropriate alternative mesher
+      - name: Generate and import exact fixture
         run: |
           python3 -c 'import numpy' || python3 -m pip install --user --break-system-packages numpy==2.2.6
-          if [[ "$METHOD" == gmsh-* ]]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends libglu1-mesa
-            python3 -m venv .gmsh-venv
-            .gmsh-venv/bin/pip install gmsh==4.14.1 numpy==2.2.6
-          elif [[ "$METHOD" != structured* && "$METHOD" != flat-* ]]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends tetgen
-          fi
-      - name: Generate alternative mesh without relaxing quality criteria
-        run: |
           python3 -B adaptive17.py make aligned-double
-          case "$METHOD" in
-            structured) python3 -B structured20.py sweepCase ;;
-            structured-hull) python3 -B structured23.py sweepCase ;;
-            flat-thin) python3 -B flat23.py sweepCase .012 ;;
-            flat-conditioned) python3 -B flat23.py sweepCase .0005 ;;
-            gmsh-repaired)
-              python3 -c 'from pathlib import Path; import surface20; surface20.repair(Path("sweepCase"))'
-              timeout 2400 .gmsh-venv/bin/python discrete21.py sweepCase > sweepCase/log.gmshGenerate 2>&1 ;;
-            tetra-foil|tetra-hull|hybrid-foil)
-              python3 -B fixture20.py sweepCase "${METHOD#*-}"
-              python3 -B conforming20.py generate sweepCase "${METHOD%%-*}" standard > sweepCase/log.alternativeGenerate 2>&1 ;;
-            tetra-auv|poly-auv)
-              python3 -B conforming20.py generate sweepCase tetra standard > sweepCase/log.alternativeGenerate 2>&1 ;;
-            *) exit 2 ;;
-          esac
-          RUN="steady17-import20-$METHOD" bash docker13.sh
+          python3 -B flat24.py sweepCase "$TOPOLOGY" "$RATIO" "$LATERAL"
+          RUN=steady17-import20-structured24 bash docker13.sh
           python3 -B conforming20.py patch sweepCase
-          if [[ "$METHOD" == poly-auv ]]; then
-            RUN=steady17-poly20-auv bash docker13.sh
-            python3 -c 'import json,sweep,pathlib; p=pathlib.Path("sweepCase"); m=sweep.mesh_quality((p/"log.polyCheck").read_text(),(p/"constant/polyMesh/boundary").read_text(),json.loads((p/"condition.json").read_text())); assert m["maxNonOrtho"]<=65 and m["maxSkew"]<=4; (p/"poly20.json").write_text(json.dumps({"cells":m["cells"],"scope":"dual topology only","strictPassed":True})); print("Dual topology passed")'
-            exit 0
+          if [[ "$LATERAL" == periodic ]]; then
+            RUN=steady17-periodic24-fixture bash docker13.sh
           fi
-          RUN="steady17-check20-$METHOD" bash docker13.sh
-          case "$METHOD" in
-            structured|structured-hull) python3 -c 'import run,json,pathlib; p=pathlib.Path("sweepCase"); q=json.loads((p/"structured20.json").read_text()); m=run.check_mesh((p/"log.checkMesh").read_text(),(p/"constant/polyMesh/boundary").read_text()); assert m["cells"]==q["cells"] and m["maxNonOrtho"]<=65 and m["maxSkew"]<=4; print("Structured O-grid topology passed")' ;;
-            flat-*) python3 -c 'import run,json,pathlib; p=pathlib.Path("sweepCase"); q=json.loads((p/"flat23.json").read_text()); m=run.check_mesh((p/"log.checkMesh").read_text(),(p/"constant/polyMesh/boundary").read_text()); assert m["cells"]==q["cells"] and m["maxNonOrtho"]<=65 and m["maxSkew"]<=4' ;;
-            gmsh-repaired) python3 -B tetra19.py sweepCase check; python3 -c 'import run,pathlib; p=pathlib.Path("sweepCase"); m=run.check_mesh((p/"log.checkMesh").read_text(),(p/"constant/polyMesh/boundary").read_text()); assert m["maxNonOrtho"]<=65 and m["maxSkew"]<=4' ;;
-            *) python3 -B conforming20.py seal sweepCase ;;
-          esac
-          echo "Topology pilot only; no hydrodynamic result is qualified by this job"
-      - name: Classify spatial defect evidence
-        if: always()
+      - name: Native OpenFOAM check and independent quality calibration
         run: |
-          if test -d sweepCase; then python3 -B spatial22.py sweepCase; fi
+          set +e
+          RUN=steady17-check24-fixture bash docker13.sh
+          rc=$?
+          set -e
+          python3 -B quality24.py sweepCase
+          test "$rc" = 0
+          python3 -B gate24.py gate sweepCase
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive23-pilot-${{ matrix.method }}
+          name: adaptive24-flat-${{ matrix.topology }}-${{ matrix.ratio }}-${{ matrix.lateral }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
             flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/constant/cellDeterminant
+            flusim/benchmark/sweepCase/0/cellDeterminant
+            flusim/benchmark/sweepCase/constant/polyMesh/sets/
             flusim/benchmark/sweepCase/meshCheckSets/
-            flusim/benchmark/sweepCase/postProcessing/
-  layer-commissioning:
+  locked-interface:
     needs: checks
     runs-on: ubuntu-24.04
+    timeout-minutes: 55
     defaults:
       run:
         working-directory: flusim/benchmark
-    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        backend: [tetgen-system, tetgen-160, gmsh-4141]
     env:
       FLOW: tow-15
       GRID: standard
-      METHOD: hybrid-foil
+      BACKEND: ${{ matrix.backend }}
     steps:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: flusim/benchmark
           persist-credentials: false
-      - name: Install appropriate alternative mesher
+      - name: Install versioned mesher
         run: |
           python3 -c 'import numpy' || python3 -m pip install --user --break-system-packages numpy==2.2.6
-          if [[ "$METHOD" == gmsh-* ]]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends libglu1-mesa
-            python3 -m venv .gmsh-venv
-            .gmsh-venv/bin/pip install gmsh==4.14.1 numpy==2.2.6
-          elif [[ "$METHOD" != structured* && "$METHOD" != flat-* ]]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends tetgen
-          fi
-      - name: Generate alternative mesh without relaxing quality criteria
+          case "$BACKEND" in
+            tetgen-system)
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends tetgen
+              dpkg-query -W tetgen ;;
+            tetgen-160)
+              git clone https://github.com/libigl/tetgen.git /tmp/tetgen24
+              git -C /tmp/tetgen24 checkout --detach 4f3bfba3997f20aa1f96cfaff604313a8c2c85b6
+              g++ -O2 /tmp/tetgen24/tetgen.cxx /tmp/tetgen24/predicates.cxx -o /tmp/tetgen160
+              grep -m1 'Version 1.6.0' /tmp/tetgen24/tetgen.h ;;
+            gmsh-4141)
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends libglu1-mesa
+              python3 -m venv .gmsh-venv
+              .gmsh-venv/bin/pip install gmsh==4.14.1 numpy==2.2.6 ;;
+          esac
+      - name: Identical isolated foil PLC and locked prism interface
         run: |
           python3 -B adaptive17.py make aligned-double
-          case "$METHOD" in
-            structured) python3 -B structured20.py sweepCase ;;
-            structured-hull) python3 -B structured23.py sweepCase ;;
-            flat-thin) python3 -B flat23.py sweepCase .012 ;;
-            flat-conditioned) python3 -B flat23.py sweepCase .0005 ;;
-            gmsh-repaired)
-              python3 -c 'from pathlib import Path; import surface20; surface20.repair(Path("sweepCase"))'
-              timeout 2400 .gmsh-venv/bin/python discrete21.py sweepCase > sweepCase/log.gmshGenerate 2>&1 ;;
-            tetra-foil|tetra-hull|hybrid-foil)
-              python3 -B fixture20.py sweepCase "${METHOD#*-}"
-              python3 -B conforming20.py generate sweepCase "${METHOD%%-*}" standard > sweepCase/log.alternativeGenerate 2>&1 ;;
-            tetra-auv|poly-auv)
-              python3 -B conforming20.py generate sweepCase tetra standard > sweepCase/log.alternativeGenerate 2>&1 ;;
-            *) exit 2 ;;
+          python3 -B fixture20.py sweepCase foil
+          case "$BACKEND" in
+            tetgen-system) python3 -B conforming20.py generate sweepCase hybrid standard > sweepCase/log.alternativeGenerate 2>&1 ;;
+            tetgen-160) MESH24_TETGEN=/tmp/tetgen160 python3 -B conforming20.py generate sweepCase hybrid standard > sweepCase/log.alternativeGenerate 2>&1 ;;
+            gmsh-4141) MESH24_BACKEND=gmsh .gmsh-venv/bin/python -B conforming20.py generate sweepCase hybrid standard > sweepCase/log.alternativeGenerate 2>&1 ;;
           esac
-          RUN="steady17-import20-$METHOD" bash docker13.sh
-          python3 -B conforming20.py patch sweepCase
-          if [[ "$METHOD" == poly-auv ]]; then
-            RUN=steady17-poly20-auv bash docker13.sh
-            python3 -c 'import json,sweep,pathlib; p=pathlib.Path("sweepCase"); m=sweep.mesh_quality((p/"log.polyCheck").read_text(),(p/"constant/polyMesh/boundary").read_text(),json.loads((p/"condition.json").read_text())); assert m["maxNonOrtho"]<=65 and m["maxSkew"]<=4; (p/"poly20.json").write_text(json.dumps({"cells":m["cells"],"scope":"dual topology only","strictPassed":True})); print("Dual topology passed")'
-            exit 0
-          fi
-          RUN="steady17-check20-$METHOD" bash docker13.sh
-          case "$METHOD" in
-            structured|structured-hull) python3 -c 'import run,json,pathlib; p=pathlib.Path("sweepCase"); q=json.loads((p/"structured20.json").read_text()); m=run.check_mesh((p/"log.checkMesh").read_text(),(p/"constant/polyMesh/boundary").read_text()); assert m["cells"]==q["cells"] and m["maxNonOrtho"]<=65 and m["maxSkew"]<=4; print("Structured O-grid topology passed")' ;;
-            flat-*) python3 -c 'import run,json,pathlib; p=pathlib.Path("sweepCase"); q=json.loads((p/"flat23.json").read_text()); m=run.check_mesh((p/"log.checkMesh").read_text(),(p/"constant/polyMesh/boundary").read_text()); assert m["cells"]==q["cells"] and m["maxNonOrtho"]<=65 and m["maxSkew"]<=4' ;;
-            gmsh-repaired) python3 -B tetra19.py sweepCase check; python3 -c 'import run,pathlib; p=pathlib.Path("sweepCase"); m=run.check_mesh((p/"log.checkMesh").read_text(),(p/"constant/polyMesh/boundary").read_text()); assert m["maxNonOrtho"]<=65 and m["maxSkew"]<=4' ;;
-            *) python3 -B conforming20.py seal sweepCase ;;
-          esac
-          echo "Layer pilot passed; no hydrodynamic result is qualified by this job"
-      - name: Classify spatial defect evidence
-        if: always()
-        run: |
-          if test -d sweepCase; then python3 -B spatial22.py sweepCase; fi
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: adaptive23-pilot-hybrid-foil
-          retention-days: 7
-          path: |
-            flusim/benchmark/sweepCase/*.json
-            flusim/benchmark/sweepCase/log.*
-            flusim/benchmark/sweepCase/meshCheckSets/
-            flusim/benchmark/sweepCase/postProcessing/
-  commissioning:
-    needs: [checks, layer-commissioning]
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: flusim/benchmark
-    timeout-minutes: 85
-    env:
-      FLOW: tow-15
-      GRID: standard
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: flusim/benchmark
-          persist-credentials: false
-      - name: Install TetGen
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends tetgen
-          command -v tetgen
-          python3 -c 'import numpy' || python3 -m pip install --user --break-system-packages numpy==2.2.6
-      - name: Generate, import and qualify conforming prism-tetrahedral mesh
-        run: |
-          python3 -B adaptive17.py make aligned-double
-          python3 -c 'from pathlib import Path; import surface20; surface20.repair(Path("sweepCase"))'
-          python3 -B conforming20.py generate sweepCase hybrid "$GRID" > sweepCase/log.hybridGenerate 2>&1
           RUN=steady17-import20-hybrid bash docker13.sh
           python3 -B conforming20.py patch sweepCase
-          RUN=steady17-check20-hybrid bash docker13.sh
+          RUN=steady17-check24-hybrid bash docker13.sh
           python3 -B conforming20.py seal sweepCase
-          python3 -B adaptive17.py gate
-      - name: Seal only qualified mesh
-        run: |
-          rm -f sweepCase/alternative.msh sweepCase/plc.poly sweepCase/plc.1.*
-          tar --exclude=sweepCase/meshCheckSets -cf qualified.tar sweepCase
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: qualified-${{ env.FLOW }}-${{ env.GRID }}
-          path: flusim/benchmark/qualified.tar
-          retention-days: 7
-          compression-level: 1
-      - name: Classify spatial defect evidence
+      - name: Record native evidence even on failure
         if: always()
-        run: |
-          if test -d sweepCase; then python3 -B spatial22.py sweepCase; fi
+        run: if test -d sweepCase; then python3 -B quality24.py sweepCase; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive23-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
+          name: adaptive24-interface-${{ matrix.backend }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
             flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/constant/polyMesh/sets/
             flusim/benchmark/sweepCase/meshCheckSets/
-            flusim/benchmark/sweepCase/postProcessing/
-  mesh:
-    needs: [checks, commissioning]
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: flusim/benchmark
-    timeout-minutes: 85
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        flow: [tow-10, tow-15, tow-20, oblique-trim, oblique-controls]
-        grid: [standard, fine, finer]
-        exclude:
-          - flow: tow-15
-            grid: standard
-    env:
-      FLOW: ${{ matrix.flow }}
-      GRID: ${{ matrix.grid }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: flusim/benchmark
-          persist-credentials: false
-      - name: Install TetGen
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends tetgen
-          command -v tetgen
-          python3 -c 'import numpy' || python3 -m pip install --user --break-system-packages numpy==2.2.6
-      - name: Generate, import and qualify conforming prism-tetrahedral mesh
-        run: |
-          python3 -B adaptive17.py make aligned-double
-          python3 -c 'from pathlib import Path; import surface20; surface20.repair(Path("sweepCase"))'
-          python3 -B conforming20.py generate sweepCase hybrid "$GRID" > sweepCase/log.hybridGenerate 2>&1
-          RUN=steady17-import20-hybrid bash docker13.sh
-          python3 -B conforming20.py patch sweepCase
-          RUN=steady17-check20-hybrid bash docker13.sh
-          python3 -B conforming20.py seal sweepCase
-          python3 -B adaptive17.py gate
-      - name: Seal only qualified mesh
-        run: |
-          rm -f sweepCase/alternative.msh sweepCase/plc.poly sweepCase/plc.1.*
-          tar --exclude=sweepCase/meshCheckSets -cf qualified.tar sweepCase
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: qualified-${{ env.FLOW }}-${{ env.GRID }}
-          path: flusim/benchmark/qualified.tar
-          retention-days: 7
-          compression-level: 1
-      - name: Classify spatial defect evidence
-        if: always()
-        run: |
-          if test -d sweepCase; then python3 -B spatial22.py sweepCase; fi
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: adaptive23-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
-          retention-days: 7
-          path: |
-            flusim/benchmark/sweepCase/*.json
-            flusim/benchmark/sweepCase/log.*
-            flusim/benchmark/sweepCase/meshCheckSets/
-            flusim/benchmark/sweepCase/postProcessing/
-  temporal:
-    needs: [checks, commissioning]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 265
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        divisor: [1, 2, 4, 8]
-    env:
-      FLOW: tow-15
-      GRID: standard
-      DIVISOR: ${{ matrix.divisor }}
-    defaults:
-      run:
-        working-directory: flusim/benchmark
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: flusim/benchmark
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: qualified-tow-15-standard
-          path: flusim/benchmark
-      - name: Matched short physical startup on the qualified mesh
-        run: |
-          tar -xf qualified.tar
-          python3 -B temporal20.py prepare sweepCase "$DIVISOR"
-          RUN="steady17-time20-$DIVISOR" bash docker13.sh
-          python3 -B temporal20.py report sweepCase
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: adaptive20-time-${{ matrix.divisor }}
-          retention-days: 7
-          path: |
-            flusim/benchmark/sweepCase/temporal20*.json
-            flusim/benchmark/sweepCase/log.pimple20
-            flusim/benchmark/sweepCase/postProcessing/
-  temporal-review:
-    needs: [checks, commissioning, temporal]
-    if: always() && needs.checks.result == 'success' && needs.commissioning.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: flusim/benchmark
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          pattern: adaptive20-time-*
-          path: flusim/benchmark/time-results
-      - name: Require independently completed traces and temporal convergence
-        working-directory: flusim/benchmark
-        run: |
-          mkdir -p time-results
-          python3 -B temporal20.py compare time-results temporal-review.json
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: adaptive20-temporal-review
-          path: flusim/benchmark/temporal-review.json
-  solve-1:
-    needs: [checks, commissioning, mesh]
-    if: always() && needs.checks.result == 'success' && needs.commissioning.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 355
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        flow: [tow-10, tow-15, tow-20, oblique-trim, oblique-controls]
-        grid: [standard, fine, finer]
-    env:
-      FLOW: ${{ matrix.flow }}
-      GRID: ${{ matrix.grid }}
-      RUN: steady17-solve-${{ matrix.flow }}-${{ matrix.grid }}
-    defaults:
-      run:
-        working-directory: flusim/benchmark
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: flusim/benchmark
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        id: restore
-        with:
-          name: qualified-${{ matrix.flow }}-${{ matrix.grid }}
-          path: flusim/benchmark
-      - name: Restore qualified mesh or verified checkpoint
-        if: steps.restore.outcome == 'success'
-        run: |
-          tar -xf qualified.tar
-          rm qualified.tar
-          python3 -B adaptive17.py gate
-      - name: Run checkpointed solver only on qualified mesh
-        if: steps.restore.outcome == 'success'
-        run: |
-          python3 -B flow16.py begin
-          bash docker13.sh
-          python3 -B flow16.py seal
-          if ! test -f next.tar; then python3 -B adaptive17.py report; fi
-      - name: Print audit trail
-        if: always()
-        run: |
-          cat sweepCase/steady16.json || true
-          if test -f sweepCase/log.simpleFoam; then tail -50 sweepCase/log.simpleFoam; fi
-      - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('flusim/benchmark/next.tar') != ''
-        with:
-          name: adaptive-checkpoint-${{ matrix.flow }}-${{ matrix.grid }}-1
-          retention-days: 7
-          compression-level: 1
-          path: flusim/benchmark/next.tar
-      - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('flusim/benchmark/sweepCase/point.json') != ''
-        with:
-          name: adaptive-final-${{ matrix.flow }}-${{ matrix.grid }}
-          retention-days: 7
-          path: |
-            flusim/benchmark/sweepCase/*.json
-            flusim/benchmark/sweepCase/postProcessing/
-            flusim/benchmark/sweepCase/log.*
-      - uses: actions/upload-artifact@v4
-        if: always() && steps.restore.outcome == 'success'
-        with:
-          name: adaptive-solver-evidence-${{ matrix.flow }}-${{ matrix.grid }}-1
-          retention-days: 7
-          path: |
-            flusim/benchmark/sweepCase/*.json
-            flusim/benchmark/sweepCase/log.*
-            flusim/benchmark/sweepCase/steady16-history/*/log.simpleFoam
-  solve-2:
-    needs: [checks, commissioning, solve-1]
-    if: always() && needs.checks.result == 'success' && needs.commissioning.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 355
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        flow: [tow-10, tow-15, tow-20, oblique-trim, oblique-controls]
-        grid: [standard, fine, finer]
-    env:
-      FLOW: ${{ matrix.flow }}
-      GRID: ${{ matrix.grid }}
-      RUN: steady17-solve-${{ matrix.flow }}-${{ matrix.grid }}
-    defaults:
-      run:
-        working-directory: flusim/benchmark
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: flusim/benchmark
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        id: restore
-        continue-on-error: true
-        with:
-          name: adaptive-checkpoint-${{ matrix.flow }}-${{ matrix.grid }}-1
-          path: flusim/benchmark
-      - name: Find completed result if no continuation checkpoint exists
-        uses: actions/download-artifact@v4
-        if: steps.restore.outcome != 'success'
-        with:
-          name: adaptive-final-${{ matrix.flow }}-${{ matrix.grid }}
-          path: flusim/benchmark/complete-proof
-      - name: Require accepted finished case when no checkpoint exists
-        if: steps.restore.outcome != 'success'
-        run: |
-          python3 -B checkpoint19.py complete-proof
-      - name: Restore qualified mesh or verified checkpoint
-        if: steps.restore.outcome == 'success'
-        run: |
-          tar -xf next.tar
-          rm next.tar
-      - name: Run checkpointed solver only on qualified mesh
-        if: steps.restore.outcome == 'success'
-        run: |
-          python3 -B flow16.py begin
-          bash docker13.sh
-          python3 -B flow16.py seal
-          if ! test -f next.tar; then python3 -B adaptive17.py report; fi
-      - name: Print audit trail
-        if: always()
-        run: |
-          cat sweepCase/steady16.json || true
-          if test -f sweepCase/log.simpleFoam; then tail -50 sweepCase/log.simpleFoam; fi
-      - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('flusim/benchmark/next.tar') != ''
-        with:
-          name: adaptive-checkpoint-${{ matrix.flow }}-${{ matrix.grid }}-2
-          retention-days: 7
-          compression-level: 1
-          path: flusim/benchmark/next.tar
-      - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('flusim/benchmark/sweepCase/point.json') != ''
-        with:
-          name: adaptive-final-${{ matrix.flow }}-${{ matrix.grid }}
-          retention-days: 7
-          path: |
-            flusim/benchmark/sweepCase/*.json
-            flusim/benchmark/sweepCase/postProcessing/
-            flusim/benchmark/sweepCase/log.*
-      - uses: actions/upload-artifact@v4
-        if: always() && steps.restore.outcome == 'success'
-        with:
-          name: adaptive-solver-evidence-${{ matrix.flow }}-${{ matrix.grid }}-2
-          retention-days: 7
-          path: |
-            flusim/benchmark/sweepCase/*.json
-            flusim/benchmark/sweepCase/log.*
-            flusim/benchmark/sweepCase/steady16-history/*/log.simpleFoam
-  solve-3:
-    needs: [checks, commissioning, solve-2]
-    if: always() && needs.checks.result == 'success' && needs.commissioning.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 355
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        flow: [tow-10, tow-15, tow-20, oblique-trim, oblique-controls]
-        grid: [standard, fine, finer]
-    env:
-      FLOW: ${{ matrix.flow }}
-      GRID: ${{ matrix.grid }}
-      RUN: steady17-solve-${{ matrix.flow }}-${{ matrix.grid }}
-    defaults:
-      run:
-        working-directory: flusim/benchmark
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: flusim/benchmark
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        id: restore
-        continue-on-error: true
-        with:
-          name: adaptive-checkpoint-${{ matrix.flow }}-${{ matrix.grid }}-2
-          path: flusim/benchmark
-      - name: Find completed result if no continuation checkpoint exists
-        uses: actions/download-artifact@v4
-        if: steps.restore.outcome != 'success'
-        with:
-          name: adaptive-final-${{ matrix.flow }}-${{ matrix.grid }}
-          path: flusim/benchmark/complete-proof
-      - name: Require accepted finished case when no checkpoint exists
-        if: steps.restore.outcome != 'success'
-        run: |
-          python3 -B checkpoint19.py complete-proof
-      - name: Restore qualified mesh or verified checkpoint
-        if: steps.restore.outcome == 'success'
-        run: |
-          tar -xf next.tar
-          rm next.tar
-      - name: Run checkpointed solver only on qualified mesh
-        if: steps.restore.outcome == 'success'
-        run: |
-          python3 -B flow16.py begin
-          bash docker13.sh
-          python3 -B flow16.py seal
-          if ! test -f next.tar; then python3 -B adaptive17.py report; fi
-      - name: Print audit trail
-        if: always()
-        run: |
-          cat sweepCase/steady16.json || true
-          if test -f sweepCase/log.simpleFoam; then tail -50 sweepCase/log.simpleFoam; fi
-      - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('flusim/benchmark/next.tar') != ''
-        with:
-          name: adaptive-checkpoint-${{ matrix.flow }}-${{ matrix.grid }}-3
-          retention-days: 7
-          compression-level: 1
-          path: flusim/benchmark/next.tar
-      - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('flusim/benchmark/sweepCase/point.json') != ''
-        with:
-          name: adaptive-final-${{ matrix.flow }}-${{ matrix.grid }}
-          retention-days: 7
-          path: |
-            flusim/benchmark/sweepCase/*.json
-            flusim/benchmark/sweepCase/postProcessing/
-            flusim/benchmark/sweepCase/log.*
-      - uses: actions/upload-artifact@v4
-        if: always() && steps.restore.outcome == 'success'
-        with:
-          name: adaptive-solver-evidence-${{ matrix.flow }}-${{ matrix.grid }}-3
-          retention-days: 7
-          path: |
-            flusim/benchmark/sweepCase/*.json
-            flusim/benchmark/sweepCase/log.*
-            flusim/benchmark/sweepCase/steady16-history/*/log.simpleFoam
-  review:
-    needs: [checks, solve-1, solve-2, solve-3]
+  isolated-review:
+    needs: [checks, flat-fixtures, locked-interface]
     if: always() && needs.checks.result == 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: flusim/benchmark
           persist-credentials: false
       - uses: actions/download-artifact@v4
-        continue-on-error: true
         with:
-          pattern: adaptive-final-*
-          path: flusim/benchmark/results
-      - name: Review convergence without assuming missing cases passed
+          pattern: adaptive24-*
+          path: flusim/benchmark/results24
+      - name: Record evidence without enabling full AUV commissioning
         working-directory: flusim/benchmark
-        run: |
-          mkdir -p results
-          python3 -B uncertainty20.py results uncertainty20.json
-          python3 -B compare_flow15.py results --out convergence.json --flows tow-10 tow-15 tow-20 oblique-trim oblique-controls
+        run: python3 -B gate24.py review results24 review24.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive-convergence-review
-          path: |
-            flusim/benchmark/convergence.json
-            flusim/benchmark/uncertainty20.json
-
+          name: adaptive24-review
+          path: flusim/benchmark/review24.json

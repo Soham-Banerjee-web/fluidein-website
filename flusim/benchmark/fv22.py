@@ -26,7 +26,13 @@ def evaluate(points,tets):
     outer=unit[:,:,None]*unit[:,None,:]*(area*.5)[:,None,None]
     for k0 in (j,k):
         np.add.at(tensor,k0,outer);np.add.at(areas,k0,area*.5)
-    det=27*np.linalg.det(tensor/np.maximum(areas[:,None,None],1e-100))
+    det_legacy=27*np.linalg.det(tensor/np.maximum(areas[:,None,None],1e-100))
+    # Include the area of uncoupled boundary faces in normalization as a
+    # conservative alternative; calibrate against native cellDeterminant.
+    all_area=np.linalg.norm(np.cross(p[f[:,1]]-p[f[:,0]],p[f[:,2]]-p[f[:,0]]),axis=1)*.5
+    total=np.zeros(len(t));np.add.at(total,owner,all_area)
+    det_boundary=27*np.linalg.det(tensor/np.maximum(total[:,None,None],1e-100))
+    det=np.minimum(det_legacy,det_boundary)
     return dict(cells=len(t),internalFaces=len(ix),maxNonOrthogonality=float(angle.max()) if len(angle) else None,
         facesAbove65=int((angle>65).sum()),facesAbove70=int((angle>70).sum()),lowInterpolationWeight=int((w<.05).sum()),
-        lowVolumeRatio=int((ratio<.01).sum()),lowDeterminantProxy=int((det<.001).sum()),minDeterminantProxy=float(det.min()),scope='tetra core centroid-based proxy; authoritative OpenFOAM check still required')
+        lowVolumeRatio=int((ratio<.01).sum()),lowDeterminantProxy=int((det<.001).sum()),minDeterminantProxy=float(det.min()),legacyLowDeterminantProxy=int((det_legacy<.001).sum()),boundaryNormalizedLowDeterminantProxy=int((det_boundary<.001).sum()),scope='tetra core centroid-based proxy; authoritative OpenFOAM check still required')
