@@ -12,15 +12,16 @@ def require(ok,why):
 def read(p):
     return json.loads(p.read_text())
 
-def numerical(log,steps=STEPS):
-    """Two pressure correctors follow the velocity predictor in each pilot step."""
+def numerical(log,steps=STEPS,*,nonorthogonal=0):
+    """Audit every pressure pass, including optional non-orthogonal corrections."""
+    require(nonorthogonal in (0,2),'Unsupported pressure configuration')
     blocks=re.split(r'(?m)^Time = [^\n]+$',log)
     co=[float(x) for x in re.findall(r'Courant Number mean: .*?max:\s+(\S+)',log)]
     require(len(blocks)==steps+1 and len(co)>=steps and all(math.isfinite(x) for x in co),
             'Incomplete Courant trace')
     misses=[];peak={};iterations={}
     for k,block in enumerate(blocks[1:],1):
-        for field,tol,n in [('p',1e-7,2),('Ux',1e-8,1),('Uy',1e-8,1),('Uz',1e-8,1)]:
+        for field,tol,n in [('p',1e-7,2*(1+nonorthogonal)),('Ux',1e-8,1),('Uy',1e-8,1),('Uz',1e-8,1)]:
             rows=re.findall(r'Solving for '+field+r', .*?Final residual = (\S+), No Iterations (\d+)',block)
             require(len(rows)==n,'Incomplete linear solver history at step '+str(k))
             for j,(raw,it) in enumerate(rows,1):
