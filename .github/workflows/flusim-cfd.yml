@@ -36,6 +36,7 @@ jobs:
           python3 -B test_adaptive32.py
           python3 -B test_adaptive33.py
           python3 -B test_adaptive34.py
+          python3 -B verify34.py
           bash -n stencil33.sh
           python3 -m py_compile accuracy34.py motioncheck34.py pose34.py standOff34.py proof34.py patch34.py layers34.py compare34.py collar34.py trace34.py elevator34.py margin33.py pairs33.py focus33.py bridge33.py represent33.py stencil33.py
       - name: Isolate mesh diagnostics from full commissioning
@@ -326,7 +327,7 @@ jobs:
           tar -xf /tmp/standard33.tar
           mode="${{ needs.checks.outputs.mode }}"
           case "$mode" in
-            commission|adaptive34) mode=guard34 ;;
+            commission|adaptive34) mode=compare34 ;;
           esac
           export OPENBLAS_NUM_THREADS=1 FLOW=tow-15 GRID=standard
           python3 -B adaptive17.py make aligned-double

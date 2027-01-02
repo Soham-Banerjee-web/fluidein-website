@@ -172,4 +172,39 @@ class TestAdaptive34(unittest.TestCase):
         self.assertAlmostEqual(elevator34.height(v,np.array([.5,.5])),.125)
         with self.assertRaises(ValueError):elevator34.height(v,np.array([1.1,.4]))
 
+    def test_pair_review_reads_native_stages(self):
+        from unittest.mock import patch
+        import pairs33,mesh33
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            (root/'assembly33.json').write_text(json.dumps(dict(design='focused',meshSha256='fixture')))
+            for name in mesh33.PARTS[1:]:
+                d=root/'pairs'/name;d.mkdir(parents=True)
+                (d/'assembly33.json').write_text(json.dumps(dict(parentMeshSha256='fixture')))
+                (d/'status').write_text('0')
+            with patch('mesh33.review'),patch('stencil33.probe'),patch('pairs33.stages',return_value={}) as reader:
+                pairs33.review(root)
+                self.assertEqual(reader.call_count,4)
+
+    def test_hinge_invariance(self):
+        import pose34
+        h=dict(pivot=[1.,2.,-.1],axis=[0.,-1.,0.])
+        x=np.array([[1.,2.,-.1],[1.3,.2,.01],[0.,0.,0.]])
+        for angle in (-5.,-.092,.092,5.):
+            y=pose34.rotate(x,h,angle)
+            self.assertTrue(np.array_equal(y[0],x[0]))
+            self.assertLess(abs(pose34.rotate(y,h,-angle)-x).max(),1.e-14)
+        with self.assertRaises(ValueError):
+            pose34.rotate(x,dict(pivot=h['pivot'],axis=[0,0,0]),5.)
+
+    def test_retained_snapshot_gate(self):
+        import verify34
+        q=json.loads(Path(__file__).with_name('evidence34.json').read_text())
+        self.assertEqual(verify34.review(q)['methodsAtAllStaticSamples'],['volume'])
+        pose=q['poses'].pop()
+        with self.assertRaises(ValueError):verify34.review(q)
+        q['poses'].append(pose)
+        pose['volume']['proof34']['layers']['part_elevator'][1]['missingSolved']=1
+        with self.assertRaises(ValueError):verify34.review(q)
+
 if __name__=='__main__':unittest.main()

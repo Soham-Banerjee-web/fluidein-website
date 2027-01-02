@@ -60,7 +60,8 @@ def run(root,compare=False):
         except (ValueError,OSError,KeyError) as exc:records[method]=dict(passed=False,error=str(exc))
     print('COMPARE34',records,flush=True)
     passing=[k for k,r in records.items() if r['passed']]
-    summary=dict(meshSha256=q['meshSha256'],methods=records,staticEligible=passing,solverQualified=False,
+    summary=dict(meshSha256=q['meshSha256'],methods=records,staticEligible=passing,
+                 nextTestMethod='cellVolumeWeight' if 'volume' in passing else None,solverQualified=False,
                  scope='Only named methods with complete geometry, final stencil, and two independent donor tests can proceed to further commissioning.')
     (root/'compare34.json').write_text(json.dumps(summary,indent=2,allow_nan=False))
     require(len(passing)==len(records),'An interpolation method failed static commissioning')
