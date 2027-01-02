@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
-          python3 -m py_compile foil33.py hull33.py interface24.py wall33.py controls33.py split32.py gate32.py audit31.py prefix31.py frame32.py mask32.py overset31.py overlap32.py opt31.py component30.py junction30.py section30.py probe30.py overset30.py audit30.py gate30.py topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
+          python3 -m py_compile mesh33.py foil33.py hull33.py interface24.py wall33.py controls33.py split32.py gate32.py audit31.py prefix31.py frame32.py mask32.py overset31.py overlap32.py opt31.py component30.py junction30.py section30.py probe30.py overset30.py audit30.py gate30.py topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
           bash -n adaptive17.sh
           python3 -B test_adaptive24.py
           python3 -B test_adaptive25.py
@@ -49,6 +49,50 @@ jobs:
               print('mode='+mode,file=f)
               print('replay='+(replay.group(1) if replay else os.environ['GITHUB_RUN_ID']),file=f)
           PY
+  mesh33:
+    needs: checks
+    if: contains(fromJSON('["all33","mesh33","commission"]'), needs.checks.outputs.mode)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        design: [standard, dense]
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    env:
+      FLOW: tow-15
+      GRID: standard
+      OPENBLAS_NUM_THREADS: 1
+      DESIGN: ${{ matrix.design }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Assemble five neutral grids without solving
+        run: |
+          python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
+          python3 -m pip install --user --break-system-packages --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
+          python3 -B adaptive17.py make aligned-double
+          python3 -u -B mesh33.py generate "$DESIGN"
+      - name: Check all native geometry and topology
+        run: |
+          docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd vehicle33; checkMesh -allTopology -allGeometry -writeSets vtk 2>&1 | tee log.mesh'
+          python3 -B mesh33.py review
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mesh33-${{ matrix.design }}
+          path: |
+            flusim/benchmark/vehicle33/*.json
+            flusim/benchmark/vehicle33/log.*
+            flusim/benchmark/vehicle33/postProcessing/
+            flusim/benchmark/vehicle33/constant/polyMesh/boundary
+            flusim/benchmark/sweepCase/*.json
+          retention-days: 7
+          if-no-files-found: error
   walls33:
     needs: checks
     if: contains(fromJSON('["walls33","pilots33","all33","commission"]'), needs.checks.outputs.mode)
@@ -649,8 +693,9 @@ jobs:
       needs.checks.outputs.mode == 'commission' && needs.isolated-review.result == 'success' &&
       needs.structured-components.result == 'success' && needs.fixed-fixtures.result == 'success' &&
       needs.native-overset.result == 'success' && needs.fin-pilot.result == 'success' &&
-      needs.junction32.result == 'success' && needs.overlap-review.result == 'success'
-    needs: [checks, isolated-review, structured-components, fixed-fixtures, native-overset, fin-pilot, junction32, overlap-review]
+      needs.junction32.result == 'success' && needs.overlap-review.result == 'success' &&
+      needs.walls33.result == 'success' && needs.controls33.result == 'success' && needs.mesh33.result == 'success'
+    needs: [checks, walls33, controls33, mesh33, isolated-review, structured-components, fixed-fixtures, native-overset, fin-pilot, junction32, overlap-review]
     runs-on: ubuntu-24.04
     defaults:
       run:
