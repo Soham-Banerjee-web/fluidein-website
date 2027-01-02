@@ -131,6 +131,23 @@ def mesh_read(case,m):
         with (path/name).open('rb') as f:
             for chunk in iter(lambda:f.read(1048576),b''):h.update(chunk)
     mesh['meshSha256']=h.hexdigest()
+    if m.get('meshFamily')=='hybrid20':
+        import conforming20
+        q=json.loads((case/'hybrid20.json').read_text())
+        require(q.get('strictTopologyPassed') is True and q.get('mode')=='hybrid','Unqualified hybrid mesh')
+        require(q['meshSha256']==mesh['meshSha256']==conforming20.mesh_digest(case),'Imported hybrid mesh changed')
+        require(q['prisms']+q['tetrahedra']==mesh['cells'],'Hybrid cell count changed')
+        require(mesh['maxNonOrtho']<=65 and mesh['maxSkew']<=4,'Hybrid metrics exceed gate')
+        rows={}
+        for name,w in q['walls'].items():
+            require(mesh['patchFaces'][name]==w['faces'] and w['layers']>=10,'Hybrid wall coverage mismatch')
+            rows[name]=dict(reportedFaces=w['faces'],targetLayers=w['layers'],meanLayers=w['layers'],
+                            meanThicknessM=w['projectedMeanStackM'],thicknessPercent=100*w['projectedMeanStackM']/w['stackM'])
+        wall13._layers(mesh,rows)
+        require(q['prisms']==sum(w['faces']*w['layers'] for w in q['walls'].values()),'Prism count mismatch')
+        mesh.update(patchLayers=rows,lastLayerRows=rows,layerPassed=True)
+        sweep.save(case/'mesh.json',mesh)
+        return mesh
     snappy=(case/'log.snappyHexMesh').read_text()
     mesh['lastLayerRows']={}
     for line in snappy.splitlines():

@@ -100,6 +100,30 @@ if [[ "$RUN" == steady17-core-* ]]; then
   cp constant/polyMesh/boundary coreBoundary
   # Keep the complete decomposed snapped mesh, including cell/point levels.
   tar -cf core-ranks.tar processor[0-9]*
+elif [[ "$RUN" == steady17-poly20-* ]]; then
+  require_options polyDualMesh -overwrite
+  checkMesh > log.polyInputCheck 2>&1
+  grep -q "Mesh OK." log.polyInputCheck
+  polyDualMesh 60 -overwrite > log.polyDualMesh 2>&1
+  checkMesh -allTopology -allGeometry -writeSets vtk > log.polyCheck 2>&1
+  grep -q "Mesh OK." log.polyCheck
+  ! grep -Eq "Failed [1-9][0-9]* mesh checks?" log.polyCheck
+elif [[ "$RUN" == steady17-time20-* ]]; then
+  decomposePar > log.timeDecompose 2>&1
+  timeout 14400 mpirun --oversubscribe -np 4 pimpleFoam -parallel > log.pimple20 2>&1
+elif [[ "$RUN" == steady17-import20-* ]]; then
+  command -v gmshToFoam
+  if [[ "$RUN" != *structured* ]]; then
+    surfaceCheck -checkSelfIntersection constant/triSurface/assembly.stl > log.surfaceCheck 2>&1
+    grep -q "Surface is closed" log.surfaceCheck
+    grep -q "Surface is not self-intersecting" log.surfaceCheck
+  fi
+  gmshToFoam alternative.msh > log.gmshToFoam 2>&1
+elif [[ "$RUN" == steady17-check20-* ]]; then
+  checkMesh -allTopology -allGeometry -writeSets vtk > log.checkMesh 2>&1
+  grep -q "Mesh OK." log.checkMesh
+  ! grep -Eq "Failed [1-9][0-9]* mesh checks?" log.checkMesh
+  if test -d postProcessing; then mv postProcessing meshCheckSets; fi
 elif [[ "$RUN" == steady17-tetra-* ]]; then
   command -v gmshToFoam
   surfaceCheck -checkSelfIntersection constant/triSurface/assembly.stl > log.surfaceCheck 2>&1

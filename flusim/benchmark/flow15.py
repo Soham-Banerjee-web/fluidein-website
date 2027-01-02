@@ -86,6 +86,8 @@ def report(case):
         log=(case/'log.simpleFoam').read_text(errors='replace')
         q['steps']=len(re.findall(r'(?m)^Time = \d+\s*$',log))
         q['point']=sweep.analyse(case,job,m['condition'],m,mesh,log,STEPS,'2606')
+        if m.get('meshFamily')=='hybrid20' and m.get('disk'):
+            if q['point']['quality'].get('diskCountFraction',0)<.5:q['issues'].append('Actuator-zone resolution below reference criterion')
         wall=wall13.audit(mesh,q['point']['quality']['yPlus'],strict=False);q['wall']=wall
         if not wall['passed']:q['issues'].append('Solved wall y+ failed')
         q['passed']=not q['issues']

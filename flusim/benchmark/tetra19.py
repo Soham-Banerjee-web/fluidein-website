@@ -21,13 +21,14 @@ def generate(case):
     import gmsh
     meta=json.loads((case/'condition.json').read_text())
     job=json.loads((case/'job.json').read_text())
-    names=meta['patches']; tri=case/'constant/triSurface'
+    names=meta['patches']; tri=case/'repaired' if (case/'repaired').is_dir() else case/'constant/triSurface'
     originals={name:stl_vertices(tri/(name+'.stl')) for name in names}
     gmsh.initialize()
     try:
         gmsh.model.add('public-tetra-pilot')
         for name in names:gmsh.merge(str(tri/(name+'.stl')))
-        gmsh.model.mesh.classifySurfaces(math.radians(40),True,True,math.pi)
+        gmsh.model.mesh.removeDuplicateNodes()
+        gmsh.model.mesh.classifySurfaces(math.radians(30),True,True,math.pi)
         groups={name:[] for name in names}
         for _,tag in gmsh.model.getEntities(2):
             _,coords,_=gmsh.model.mesh.getNodes(2,tag,includeBoundary=True)

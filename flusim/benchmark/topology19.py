@@ -10,8 +10,10 @@ def labels(path):
     m=re.search(rb'(?m)^\s*(\d+)\s*\(',tail)
     if not m:raise ValueError('No label list: '+str(path))
     n=int(m[1]); body=tail[m.end():]
-    if re.search(rb'format\s+ascii\s*;',h):
-        out=array.array('q',map(int,re.findall(rb'-?\d+',body.split(b')',1)[0])))
+    if re.search(rb'format\s+ascii\s*;',h) or re.search(rb'class\s+cellSet\s*;',h):
+        payload=body.split(b')',1)[0]
+        if not re.fullmatch(rb'\s*(?:-?\d+\s*)*',payload):raise ValueError('Invalid textual labels')
+        out=array.array('q',map(int,payload.split()))
     elif re.search(rb'format\s+binary\s*;',h):
         arch=re.search(rb'label=(32|64)',h)
         if not arch:raise ValueError('Unknown binary label width')

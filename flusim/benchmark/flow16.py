@@ -106,7 +106,7 @@ def last_dirs(case,index):
     return paths
 def payload(case,index):
     dirs=[case/x for x in ('0','system','constant',HIST)]+last_dirs(case,index)
-    return [p for d in dirs for p in seg.files(d)]+[case/'condition.json',case/'job.json',case/'mesh.json',*case.glob('log.*')]
+    return [p for d in dirs for p in seg.files(d)]+[case/'condition.json',case/'job.json',case/'mesh.json',*case.glob('hybrid20.json'),*case.glob('log.*')]
 def begin(case):
     if (case/STATE).exists():
         state=seg.read(case/STATE)
