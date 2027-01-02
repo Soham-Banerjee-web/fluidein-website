@@ -69,7 +69,7 @@ def open_topology(f,nr,limits):
         if flag.any():tags.setdefault(tag,[]).append((sides(exposed[flag]),cells(exposed[flag])))
     return (faces[ix],owner[ix],nei[ix]),tags
 
-def make(root,kind,source=Path('frozen35')):
+def make(root,kind,source=Path('frozen35'),bias=None):
     q,blocks=load(source)
     chosen=SETS[kind]
     x,f,globalbg,limits=trim(blocks['hull'],q,kind)
@@ -79,6 +79,14 @@ def make(root,kind,source=Path('frozen35')):
     ranges={'hull':[0,num]};markers={};zones=[]
     for name in chosen:
         y,g=blocks[name];nr=y.shape[1]-1
+        neutral=y
+        if bias:
+            from scipy.spatial.transform import Rotation
+            hinge=q['condition35']['hinges'][name]
+            axis=np.asarray(hinge['axis']);origin=np.asarray(hinge['pivot'])
+            require(abs(np.linalg.norm(axis)-1)<1e-10 and abs(bias[name])==5,'Unsupported pre-rotation')
+            rot=Rotation.from_rotvec(axis*np.deg2rad(bias[name]))
+            y=rot.apply((neutral-origin).reshape(-1,3)).reshape(neutral.shape)+origin
         n=len(g)*nr
         internalRows,wall,fringe=mesh33.topology(g,nr,point,num)
         internal.append(internalRows);patches[name]=[wall];patches['fringe'].append(fringe)
@@ -87,7 +95,7 @@ def make(root,kind,source=Path('frozen35')):
         h=q['condition35']['hinges'][name]
         rel=p-np.array(h['pivot'])
         j=int(np.argmax(np.linalg.norm(np.cross(rel,h['axis']),axis=1)))
-        markers[name]=dict(point=point+j,neutral=p[j].tolist(),**h)
+        markers[name]=dict(point=point+j,neutral=neutral.reshape(-1,3)[j].tolist(),**h)
         ranges[name]=[num,num+n];a,b=q['ranges'][name]
         require(n==b-a,'Changed collar size')
         parents.append(np.arange(a,b,dtype=np.int32))

@@ -23,6 +23,12 @@ def clock(m,a):
             np.max(abs(a['dt']-m['dt']))<1.e-10,'Missing, repeated or mistimed update')
     require(np.all(a['cells']==m['cells']) and np.all(a['calculated']+a['receivers']+a['holes']==m['cells'])
             and min(a['holes'])>0 and min(a['calculated'])>0,'Cell population mismatch')
+    for k in ['cells','calculated','receivers','holes','changed','firstBG','secondBG','firstCtl','secondCtl',
+              'wrong','miss','wall','invalid','indirect','hostAbsent']:
+        require(np.all((a[k]>=0)&(a[k]<=m['cells'])&(a[k]==np.floor(a[k]))),'Invalid cell count '+k)
+    require(a['changed'][0]==0 and np.all(a['receivers']>0),'Invalid first state or no receivers')
+    for k in ['weightError','linearRms','co','meshCo','gcl','wallLeak','divL1','momDefect','momAbs','pJump','switchJump','uPeak']:
+        require(np.all(a[k]>=0),'Invalid magnitude '+k)
     return idx*m['dt']
 
 def positions(m,data,t):
@@ -38,13 +44,13 @@ def positions(m,data,t):
         z=v@axis
         u=v-axis*z
         w=np.cross(axis,u)
-        a=np.deg2rad(s['amplitude']*np.sin(s['omega']*t))
+        a=np.deg2rad(s.get('bias',0.)+s['amplitude']*np.sin(s['omega']*t))
         actual=np.column_stack([data[k][sel] for k in 'xyz'])-p
         ang=np.rad2deg(np.arctan2(actual@w,actual@u))
         target=np.outer(np.cos(a),u)+np.outer(np.sin(a),w)+axis*z
         residual=np.linalg.norm(actual-target,axis=1)
         result[name]=dict(minDeg=float(ang.min()),maxDeg=float(ang.max()),maxErrorM=float(residual.max()),
-                          reversals=int((np.diff(np.sign(np.diff(np.r_[0.,ang])))!=0).sum()))
+                          reversals=int((np.diff(np.sign(np.diff(np.r_[s.get('bias',0.),ang])))!=0).sum()))
     return result
 
 def meshcheck(m,log):
@@ -76,11 +82,83 @@ def loads(root,name,t):
                            lateJumpStep=int(np.argmax(jump)+len(vec)//2+2),last=vec[-1].tolist())
     return measured
 
-def review(root):
+def native(log,m,t,a):
+    """Cross-check the live logger against each new native stencil."""
+    solver='overPimpleDyMFoam' if m['water'] else 'moveDynamicMesh'
+    require(re.search(r'(?m)^Exec\s*:\s*'+solver+r'\s*$',log),'Wrong application')
+    stamps=re.findall(r'(?m)^Time = (\S+)\s*$',log)
+    require(len(stamps)==len(t) and np.allclose(np.array(stamps,float),t,rtol=0,atol=1e-10),'Incorrect solver clock')
+    require(len(re.findall(r'(?m)^cellVolumeWeight\s*:\s*detected \d+ mesh regions after overset',log))==len(t),
+            'Missing volume-weighted stencil update')
+    for tag,key in [('calculated','calculated'),('interpolated','receivers'),('hole','holes')]:
+        pop=[int(x) for x in re.findall(r'(?m)^[ \t]*'+tag+r'[ \t]*:[ \t]*(\d+)',log)]
+        require(np.array_equal(pop,a[key]),'Native mask mismatch for '+key)
+    echo=re.findall(r'(?m)^LIVE35 (\d+) t (\S+) receivers (\d+) lost (\d+) wrong (\d+) Co (\S+) net (\S+) transfer (\S+) GCL (\S+)',log)
+    require(len(echo)==len(t),'Missing live checkpoint')
+    for key,col in zip(('step','t','receivers','miss','wrong','co','externalNet','interfaceNet','gcl'),zip(*echo)):
+        require(np.allclose(np.asarray(col,float),a[key],atol=1.e-13,rtol=1.e-10),'Mismatched solver echo for '+key)
+
+def detail(root,m,a):
+    """Check the extended role transition and component ledgers when requested."""
+    trace=root/'switches35.csv'
+    require(trace.is_file(),'No cell-state ledger')
+    counts=np.zeros(m['steps'],dtype=int)
+    seen=set()
+    with trace.open() as stream:
+        reader=csv.DictReader(stream)
+        require(reader.fieldnames==['step','t','cell','zone','from','to','x','y','z','validPair','jump'],'Bad state columns')
+        for row in reader:
+            j=int(row['step'])-1;c=int(row['cell'])
+            require(0<j<m['steps'] and 0<=c<m['cells'] and row['from']!=row['to'] and (j,c) not in seen and
+                    abs(float(row['t'])-a['t'][j])<1e-10 and np.isfinite([float(row[k]) for k in ('x','y','z','jump')]).all(),
+                    'Invalid cell-state record')
+            counts[j]+=1
+            seen.add((j,c))
+    require(np.array_equal(counts,a['changed']),'Incomplete cell-state trace')
+    if not m['water']:return {}
+    b=columns(root/'balance35.csv')
+    nz=1+len(m['poses']);n=m['steps']
+    require(np.array_equal(b['zone'],np.tile(np.arange(nz),n)) and np.array_equal(b['step'],np.repeat(np.arange(1,n+1),nz)),
+            'Incomplete zone balance')
+    grouped=lambda k:b[k].reshape(n,nz)
+    for key,other in [('scale','momScale'),('l1','momAbs'),('net','interfaceNet'),('abs','interfaceAbs')]:
+        require(np.allclose(grouped(key).sum(1),a[other],rtol=1e-9,atol=1.e-10),'Component balance mismatch for '+key)
+    require(np.allclose(b['out']-b['in'],b['net'],atol=1.e-12) and np.allclose(b['out']+b['in'],b['abs'],atol=1.e-12),
+            'Inconsistent component fluxes')
+    vec=lambda key:np.stack([grouped(key+ax) for ax in 'XYZ'],axis=-1)
+    base=vec('ddt')+vec('conv')+vec('visc')
+    norm=lambda x:np.linalg.norm(x.sum(1),axis=-1)
+    require(np.allclose(norm(base+vec('grad')),a['momDefect'],rtol=1.e-8,atol=1.e-10),'Momentum sum mismatch')
+    require(min(b['nscale'])>0 and min(b['abs'])>0,'Empty component')
+    alt=norm(base+vec('normal'))/grouped('nscale').sum(1)
+    return dict(peakReconstructedResidual=float(max(alt)),lastReconstructedResidual=float(alt[-1]),
+            peakReconstructedL1=float(max(grouped('nl1').sum(1)/grouped('nscale').sum(1))),
+            peakByRegion={name:float(max(abs(grouped('net')[:,j])/grouped('abs')[:,j])) for j,name in enumerate(m['ranges'])})
+
+def diagnostics(m,t,a):
+    dt=m['dt'];rho=m['rho']
+    switched=a['changed']>0
+    last=np.arange(len(t))>=len(t)//2
+    data=dict(firstSwitch=int(np.flatnonzero(switched)[0]+1) if switched.any() else None,
+              switchSteps=int(switched.sum()),peakChanges=int(max(a['changed'])))
+    if not m['water']:return data
+    data.update(externalKg=float(rho*dt*a['externalNet'].sum()),interfaceKg=float(rho*dt*a['interfaceNet'].sum()),
+                absoluteExternalKg=float(rho*dt*abs(a['externalNet']).sum()),absoluteInterfaceKg=float(rho*dt*abs(a['interfaceNet']).sum()),
+                volumeDivL1PeakKgS=float(rho*max(a['divL1'])),switchSamples=int((switched&last).sum()))
+    for key,numer,denom,limit in [('momentum','momDefect','momScale',LIMITS['momentum']),
+            ('localMomentum','momAbs','momScale',LIMITS['localMomentum']),('interface','interfaceNet','interfaceAbs',LIMITS['interface']),
+            ('external','externalNet','throughput',LIMITS['external'])]:
+        require(np.all(a[denom]>0),'Empty '+key+' balance')
+        r=abs(a[numer])/a[denom]
+        data[key]=dict(latePeak=float(max(r[last])),last=float(r[-1]),exceedanceSteps=(np.flatnonzero(r>limit)+1).tolist())
+    return data
+
+def review(root,extended=False):
     m=read(root/'case35.json')
     kind=m['kind'];mode=m['mode']
     ref=read(Path('evidence34.json'))['neutral']['mesh']['meshSha256']
-    require(m['parent']==ref and mode in ('sweep','flow','fixed') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
+    require(m['rho']==1025 and abs(m['nu']-1.1609756097560977e-6)<1.e-17 and m['speed']==1.5,'Changed reference water')
+    require(m['parent']==ref and mode in ('sweep','flow','fixed','deflected') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
     expected=plan(kind,mode,m['refine'])
     require(all(m[k]==v for k,v in expected.items()),'Motion prescription mismatch')
     require('method cellVolumeWeight; allowHoleDonors false;' in (root/'system/fvSchemes').read_text(),'Wrong interpolation')
@@ -88,13 +166,23 @@ def review(root):
     require(re.search(r'(?m)^End\s*$',log) and not re.search(r'FOAM FATAL|\b(nan|inf)\b|orphan(s| cells)?\s*:\s*[1-9]',log,re.I),'Unfinished solver or nonfinite state')
     a=columns(root/'live35.csv')
     t=clock(m,a);n=len(t)
+    native(log,m,t,a)
     checks={}
     def test(tag,ok):checks[tag]=bool(ok)
     out=dict(kind=kind,mode=mode,dt=m['dt'],steps=n,seconds=float(t[-1]),parent=m['parent'],digest=m['digest'],
              cells=m['cells'],limits=LIMITS,checks=checks,solverQualified=False,passed=False)
+    out['diagnostics']=diagnostics(m,t,a)
+    if extended or (root/'switches35.csv').exists():
+        out['componentCheck']=detail(root,m,a)
     out['quality']=meshcheck(m,(root/'log.mesh').read_text())
     out['motion']=positions(m,columns(root/'positions35.csv'),t)
-    test('hinges',all(r['maxErrorM']<=1e-8 and (r['reversals']>=2 if mode!='fixed' else max(abs(r['minDeg']),abs(r['maxDeg']))<1e-8) for r in out['motion'].values()))
+    def follows(r):
+        if r['maxErrorM']>1e-8:return False
+        if mode=='fixed':return max(abs(r['minDeg']),abs(r['maxDeg']))<1e-8
+        if mode=='deflected':
+            return min(abs(r['minDeg']),abs(r['maxDeg']))>=4.95 and r['maxDeg']-r['minDeg']>.03 and r['reversals']==0
+        return r['reversals']>=2
+    test('hinges',all(follows(r) for r in out['motion'].values()))
     rings=['firstBG','secondBG','firstCtl','secondCtl']
     test('bothLayers',all(min(a[k])>0 for k in rings) and np.array_equal(a['firstCtl'],a['secondCtl']) and
          np.array_equal(a['firstBG']+a['firstCtl'],a['receivers']))
@@ -152,7 +240,7 @@ def review(root):
 if __name__=='__main__':
     root=Path(sys.argv[1] if len(sys.argv)>1 else 'moving35')
     try:
-        result=review(root)
+        result=review(root,extended=True)
     except Exception as exc:
         result=dict(passed=False,solverQualified=False,error=str(exc))
         if root.exists():(root/'audit35.json').write_text(json.dumps(result,indent=2))

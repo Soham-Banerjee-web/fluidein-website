@@ -9,8 +9,8 @@ from grid35 import R,E,P,S,SETS,make
 def vec(x):return '('+' '.join(format(float(a),'.17g') for a in x)+')'
 
 def plan(kind,mode,refine=1):
-    require(kind in SETS and mode in ('sweep','flow','probe','map','fixed') and refine in (1,2,4),'Unrecognised commissioning case')
-    water=mode in ('flow','probe','fixed')
+    require(kind in SETS and mode in ('sweep','flow','probe','map','fixed','deflected') and refine in (1,2,4),'Unrecognised commissioning case')
+    water=mode in ('flow','probe','fixed','deflected')
     n=32*refine
     period=.00128 if water else 1.1
     # Angular rates are limited during the local flow test. Geometry traverses
@@ -23,6 +23,13 @@ def plan(kind,mode,refine=1):
     if kind=='reversal':cycles={k:2 for k in SETS[kind]}
     # The two supplied aileron axes already have opposite signs.
     pose={k:dict(amplitude=amp*(-1 if k==E and kind in ('combined','reversal') else 1),omega=omega*cycles[k]) for k in SETS[kind]}
+    if mode=='deflected':
+        # A measured window of the return stroke. All starting offsets are
+        # encoded in the initial grid and measured from original neutral points.
+        require(kind in ('rudder','elevator','port','starboard'),'Individual controls only')
+        for name in pose:
+            sign=-1 if name==E else 1
+            pose[name]=dict(amplitude=-5.*sign,omega=2*math.pi/1.1,bias=5.*sign)
     steps=3 if mode in ('probe','map') else n
     return dict(mode=mode,water=water,steps=steps,dt=period/n,period=period,poses=pose,refine=refine)
 
@@ -92,4 +99,7 @@ PIMPLE {momentumPredictor yes; nOuterCorrectors 1; nCorrectors 2; nNonOrthogonal
 if __name__=='__main__':
     root=Path('moving35')
     require(not root.exists(),'Refusing to mix motion traces')
-    configure(root,make(root,sys.argv[1]),sys.argv[2],int(sys.argv[3]) if len(sys.argv)>3 else 1)
+    kind,mode=sys.argv[1:3];level=int(sys.argv[3]) if len(sys.argv)>3 else 1
+    motion=plan(kind,mode,level)
+    bias={k:v['bias'] for k,v in motion['poses'].items() if 'bias' in v}
+    configure(root,make(root,kind,bias=bias),mode,level)
