@@ -18,7 +18,7 @@ def rotate(points,hinge,angle):
     return r.apply(points.reshape(-1,3)-origin).reshape(points.shape)+origin
 
 def prepare(root,source,archive,angle):
-    require(angle in (-5.,-.092,.092,5.),'Unsupported static sample')
+    require(angle in (-5.,-.092,0.,.092,5.),'Unsupported static sample')
     m=read(source/'condition.json')
     parent=read(archive/'assembly33.json')
     tested=read(archive/'compare34.json')
@@ -49,6 +49,10 @@ def prepare(root,source,archive,angle):
     rebuilt=focus33.digest(root/'constant/polyMesh')
     require(rebuilt==parent['meshSha256'],'Neutral grid not reproduced. Got '+rebuilt+' expected '+parent['meshSha256'])
     print('POSE34 reproduced',parent['meshSha256'],flush=True)
+    if angle==0:
+        # Restore the byte-identical parent only to repeat isolated checks.
+        (root/'assembly33.json').write_text(json.dumps(parent,indent=2,allow_nan=False))
+        return
     p,t,_=surface20.read(source/'constant/triSurface/hull.stl')
     tri=np.asarray(p)[np.asarray(t)]
     margin={}

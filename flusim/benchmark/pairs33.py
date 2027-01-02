@@ -68,8 +68,8 @@ def review(root):
                 mask=np.fromfile(p/'native33.mask',dtype=np.uint8)
                 n=info['regions']['hull']['cells']
                 x,f,_=table['hull']
-                stages=np.load(p/'native33.stages.npz')
-                tr=trace34.trace(x,f,{name:table[name]},stages,mask[:n],p)
+                snapshots=np.load(p/'native33.stages.npz')
+                tr=trace34.trace(x,f,{name:table[name]},snapshots,mask[:n],p)
                 row['trace']=tr
                 hits=proof34.lookup(np.loadtxt(p/'native33.coverage',dtype=np.int64,ndmin=2),mask)
                 states=dict(allCellTypes_hole=mask[:n],allStencil_hole=(hits[:n]>=0).astype(np.int32))

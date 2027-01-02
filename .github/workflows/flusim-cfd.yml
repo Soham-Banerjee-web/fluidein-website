@@ -45,7 +45,7 @@ jobs:
           import json, os, re
           message=json.load(open(os.environ['GITHUB_EVENT_PATH']))['head_commit']['message']
           replay=re.search(r'\[audit32:(\d+)\]',message)
-          poses=re.search(r'\[poses34:(\d+):(\d+)(?::(-?0\.092|-?5))?\]',message)
+          poses=re.search(r'\[poses34:(\d+):(\d+)(?::(0|-?0\.092|-?5))?\]',message)
           if '[poses34' in message and not poses:raise ValueError('Use [poses34:standardRun:neutralRun]')
           mode=('poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
@@ -267,6 +267,12 @@ jobs:
           tar -xf /tmp/standard33.tar
           python3 -B adaptive17.py make aligned-double
           python3 -u -B pose34.py "${{ matrix.angle }}"
+          if [[ "${{ matrix.angle }}" == "0" ]]; then
+            python3 -u -B pairs33.py prepare
+            docker run --rm -e TRIAL33=pairs34 --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
+            python3 -u -B pairs33.py review
+            exit $?
+          fi
           docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd vehicle33; checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh'
           python3 -B mesh33.py review
           mkdir -p vehicle33/compare/{inverse,volume}
@@ -280,6 +286,12 @@ jobs:
           path: |
             flusim/benchmark/vehicle33/*.json
             flusim/benchmark/vehicle33/log.mesh
+            flusim/benchmark/vehicle33/pairs/*/*.json
+            flusim/benchmark/vehicle33/pairs/*/*.csv
+            flusim/benchmark/vehicle33/pairs/*/native33.*
+            flusim/benchmark/vehicle33/pairs/*/log.*
+            flusim/benchmark/vehicle33/pairs/*/status
+            flusim/benchmark/vehicle33/pairs/*/system/fvSchemes
             flusim/benchmark/vehicle33/compare/*/*.json
             flusim/benchmark/vehicle33/compare/*/*.csv
             flusim/benchmark/vehicle33/compare/*/native33.*
