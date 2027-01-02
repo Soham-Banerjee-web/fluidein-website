@@ -53,7 +53,14 @@ def cgrid(wall,n,ny,first,radius,wake_length):
         # Spread the outer grid along the wake while preserving the wall.
         inner[:,:,0]+=h[:,None]*g[None,:]*.45
         nw=n;dx=np.linspace(0,1,nw+1)[1:]
-        extra=inner[:,-1:, :]+np.stack([wake_length*(.03*dx+.97*dx**2),np.zeros_like(dx)],axis=-1)[None,:,:]
+        # Match radial growth at the wake exit while leaving wake cut coincident.
+        mix=(h/radius)[:,None]
+        near=.03*dx+.97*dx**2
+        extra=np.empty((ny+1,nw,2))
+        extra[:,:,0]=inner[:,-1:,0]+wake_length*((1-mix)*near+mix*dx)
+        extra[:,:,1]=inner[:,-1:,1]
+        if radius>5*chord:
+            extra[:,:,1]+=sign*.09*wake_length*near*(1-np.exp(-h[:,None]/(.045*chord)))
         return np.concatenate([inner,extra],axis=1)
     top=side(halves[0],1);bottom=side(halves[1],-1)
     P=np.concatenate([top[:,::-1],bottom[:,1:]],axis=1)

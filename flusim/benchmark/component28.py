@@ -24,8 +24,8 @@ def build(case,kind,n):
         import junction28
         junction28.generate(case,n)
     elif plan[kind]['method']=='hull-O':
-        import structured23
-        structured23.generate(case,n,24)
+        import hull28
+        hull28.generate(case,n,24)
     elif plan[kind]['method']=='section-C':
         from grid28 import section,cgrid
         from external26 import mesh

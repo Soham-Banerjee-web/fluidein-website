@@ -53,6 +53,19 @@ def repair(points,tets,boundary,max_repairs=256):
         if not np.isclose(sum(newv),old,rtol=1e-8,atol=1e-22):return None
         return center,oriented
     blocked=set()
+    surface_nodes={i for f in locked for i in f}
+    from itertools import combinations
+    def star(seed,vertices):
+        found={seed};todo=[seed]
+        while todo:
+            i=todo.pop()
+            for f in faces(ts[i]):
+                if not vertices.issubset(f):continue
+                for j in incidence[f]-found:
+                    found.add(j);todo.append(j)
+                    if len(found)>256:return set()
+        return found
+    audit['starRepairs']=0
     for _ in range(max_repairs):
         if not badids:break
         available=badids-blocked
@@ -63,6 +76,14 @@ def repair(points,tets,boundary,max_repairs=256):
             if len(cavity)>256:break
             chosen=attempt(cavity)
             if chosen:break
+        if not chosen:
+            for vertices in [(x,) for x in ts[seed] if x not in surface_nodes]+list(combinations(ts[seed],2)):
+                cavity=star(seed,set(vertices))
+                if len(cavity)<2:continue
+                chosen=attempt(cavity)
+                if chosen:
+                    audit['starRepairs']+=1
+                    break
         if not chosen:
             audit['rejectedCavities']+=1;blocked.add(seed);continue
         center,fs=chosen;p[newnode]=center
@@ -78,7 +99,9 @@ def repair(points,tets,boundary,max_repairs=256):
             nextid+=1
         newnode+=1;audit['repairedCavities']+=1
     audit['unresolved']=len(badids)
+    audit['remaining']=[dict(cell=i,nodes=ts[i],xyz=[list(p[v]) for v in ts[i]],wallNodes=sum(v in surface_nodes for v in ts[i])) for i in sorted(badids)[:100]]
+    used={v for t in ts.values() for v in t}
+    p={k:v for k,v in p.items() if k in used}
     active={f:a for f,a in incidence.items() if a}
     audit['boundaryPreserved']=(all(len(a)<=2 for a in active.values()) and {f for f,a in active.items() if len(a)==1}==locked)
     return p,list(ts.values()),audit
-

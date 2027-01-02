@@ -55,7 +55,7 @@ def prepare(case,kind,level,alpha,mode,ref,grid=None):
         # Match coordinates on wake cut to round-off, not geometrical movement of foil.
         P[0,-1:-wake-2:-1]=P[0,:wake+1]
         from grid28 import cgrid
-        P,wall=cgrid(P[0,wake:ni-wake],192 if level=='standard' else 288,96 if level=='standard' else 128,2*30*nu/.04,15.,20.)
+        P,wall=cgrid(P[0,wake:ni-wake],256 if level=='standard' else 384,160 if level=='standard' else 216,2*78*nu/.04,15.,20.)
     else:
         nx=320 if level=='standard' else 640;ny=64 if level=='standard' else 96
         x=np.linspace(0,1,nx+1);first=2*30*nu/.04
@@ -87,7 +87,7 @@ functions {{
     fld('k','[0 2 -2 0 0 0 0]',.000015,'type kqRWallFunction; value uniform .000015;')
     fld('omega','[0 0 -1 0 0 0 0]',1.,'type omegaWallFunction; value uniform 1;')
     fld('nut','[0 2 -1 0 0 0 0]',nu,'type nutUSpaldingWallFunction; value uniform 0;' if mode=='spalding' else 'type nutkWallFunction; value uniform 0;')
-    (case/'external26.json').write_text(json.dumps(dict(kind=kind,grid=level,alpha=alpha,mode=mode,nu=nu,reference=str(ref.resolve()),referenceSHA256=hashlib.sha256(ref.read_bytes()).hexdigest(),patchFaceCounts=counts,productionEnabled=False,domainConditioning='plate tangential/core refinement; NASA wall resampled on new C-grid, radius 15 chords, domain sensitivity not established',scope='incompressible external flow benchmark; airfoil is not a submerged experimental hydrofoil'),indent=2))
+    (case/'external26.json').write_text(json.dumps(dict(kind=kind,grid=level,alpha=alpha,mode=mode,nu=nu,reference=str(ref.resolve()),referenceSHA256=hashlib.sha256(ref.read_bytes()).hexdigest(),patchFaceCounts=counts,productionEnabled=False,nominalYPlus=78 if kind=='foil' else 30,domainConditioning='plate tangential/core refinement; NASA wall resampled on new C-grid, radius 15 chords, domain sensitivity not established',scope='incompressible external flow benchmark; airfoil is not a submerged experimental hydrofoil'),indent=2))
 def patch(case):
     p=case/'constant/polyMesh/boundary';s=p.read_text()
     for name,typ in [('wall','wall'),('frontBack','empty')]:

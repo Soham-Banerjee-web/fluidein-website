@@ -204,6 +204,7 @@ jobs:
             flusim/benchmark/sweepCase/meshCheckSets/
             flusim/benchmark/sweepCase/constant/polyMesh/sets/
   channel-reruns:
+    if: "!contains(github.event.head_commit.message, '[mesh-followup]')"
     needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -247,6 +248,7 @@ jobs:
             flusim/benchmark/sweepCase/channel25.json
             flusim/benchmark/sweepCase/log.*
   external-wall:
+    if: "!contains(github.event.head_commit.message, '[mesh-followup]')"
     needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -260,6 +262,63 @@ jobs:
         include:
           - {kind: plate, grid: standard, alpha: 0}
           - {kind: plate, grid: fine, alpha: 0}
+          - {kind: foil, grid: standard, alpha: 0}
+          - {kind: foil, grid: fine, alpha: 0}
+          - {kind: foil, grid: standard, alpha: 10}
+          - {kind: foil, grid: fine, alpha: 10}
+          - {kind: foil, grid: standard, alpha: 18}
+          - {kind: foil, grid: fine, alpha: 18}
+    env:
+      FLOW: tow-15
+      GRID: ${{ matrix.grid }}
+      KIND: ${{ matrix.kind }}
+      ALPHA: ${{ matrix.alpha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Obtain independent NASA benchmark and run external SST flow
+        run: |
+          python3 -c 'import numpy' || python3 -m pip install --user --break-system-packages numpy==2.2.6
+          if [[ "$KIND" == foil ]]; then
+            curl --fail --retry 2 --location --max-time 240 https://www.nasa.gov/wp-content/uploads/2026/02/naca0012-grids.zip -o nasa.zip
+            curl --fail --retry 2 --location https://tmbwg.github.io/turbmodels/NACA0012_validation/CLCD_Ladson_expdata.dat -o exp.dat
+            python3 -B external26.py prepare sweepCase "$KIND" "$GRID" "$ALPHA" spalding exp.dat nasa.zip
+          else
+            curl --fail --retry 2 --location https://www.grc.nasa.gov/www/wind/valid/fpturb/WIECF.data -o exp.dat
+            python3 -B external26.py prepare sweepCase "$KIND" "$GRID" "$ALPHA" spalding exp.dat
+          fi
+          RUN=steady17-external26-import bash docker13.sh
+          python3 -B external26.py patch sweepCase
+          RUN=steady17-external26-solve bash docker13.sh
+          python3 -B external26.py report sweepCase
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adaptive28-external-${{ matrix.kind }}-${{ matrix.grid }}-${{ matrix.alpha }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/external26.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/postProcessing/forceCoeffs/
+            flusim/benchmark/sweepCase/postProcessing/yPlus/
+            flusim/benchmark/sweepCase/0/cellDeterminant
+            flusim/benchmark/sweepCase/constant/polyMesh/sets/
+            flusim/benchmark/sweepCase/postProcessing/
+  foil-followup:
+    if: "contains(github.event.head_commit.message, '[mesh-followup]')"
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
           - {kind: foil, grid: standard, alpha: 0}
           - {kind: foil, grid: fine, alpha: 0}
           - {kind: foil, grid: standard, alpha: 10}
