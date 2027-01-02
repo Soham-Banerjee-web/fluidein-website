@@ -80,7 +80,7 @@ def review(root):
     m=read(root/'case35.json')
     kind=m['kind'];mode=m['mode']
     ref=read(Path('evidence34.json'))['neutral']['mesh']['meshSha256']
-    require(m['parent']==ref and mode in ('sweep','flow') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
+    require(m['parent']==ref and mode in ('sweep','flow','fixed') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
     expected=plan(kind,mode,m['refine'])
     require(all(m[k]==v for k,v in expected.items()),'Motion prescription mismatch')
     require('method cellVolumeWeight; allowHoleDonors false;' in (root/'system/fvSchemes').read_text(),'Wrong interpolation')
@@ -94,7 +94,7 @@ def review(root):
              cells=m['cells'],limits=LIMITS,checks=checks,solverQualified=False,passed=False)
     out['quality']=meshcheck(m,(root/'log.mesh').read_text())
     out['motion']=positions(m,columns(root/'positions35.csv'),t)
-    test('hinges',all(r['maxErrorM']<=1e-8 and r['reversals']>=2 for r in out['motion'].values()))
+    test('hinges',all(r['maxErrorM']<=1e-8 and (r['reversals']>=2 if mode!='fixed' else max(abs(r['minDeg']),abs(r['maxDeg']))<1e-8) for r in out['motion'].values()))
     rings=['firstBG','secondBG','firstCtl','secondCtl']
     test('bothLayers',all(min(a[k])>0 for k in rings) and np.array_equal(a['firstCtl'],a['secondCtl']) and
          np.array_equal(a['firstBG']+a['firstCtl'],a['receivers']))

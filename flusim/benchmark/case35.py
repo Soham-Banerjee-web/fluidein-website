@@ -9,14 +9,15 @@ from grid35 import R,E,P,S,SETS,make
 def vec(x):return '('+' '.join(format(float(a),'.17g') for a in x)+')'
 
 def plan(kind,mode,refine=1):
-    require(kind in SETS and mode in ('sweep','flow','probe','map') and refine in (1,2,4),'Unrecognised commissioning case')
-    water=mode in ('flow','probe')
+    require(kind in SETS and mode in ('sweep','flow','probe','map','fixed') and refine in (1,2,4),'Unrecognised commissioning case')
+    water=mode in ('flow','probe','fixed')
     n=32*refine
     period=.00128 if water else 1.1
     # Angular rates are limited during the local flow test. Geometry traverses
     # the full range with a separate clock and never generates a force estimate.
     omega=2*math.pi/period
     amp=math.degrees(.5/omega) if water else 5.
+    if mode=='fixed':amp=0.
     cycles={R:1,E:1,P:1,S:1}
     if kind=='combined':cycles.update({E:2})
     if kind=='reversal':cycles={k:2 for k in SETS[kind]}

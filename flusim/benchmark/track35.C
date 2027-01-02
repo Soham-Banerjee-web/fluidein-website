@@ -165,16 +165,32 @@ bool track35::execute()
     forAll(vol,i){
         gcl=max(gcl,mag(divM[i])*dt/vol[i]);mco=max(mco,.5*absM[i]*dt/vol[i]);
     }
+    // A change is recorded only when two consecutive motion states exist.
+    std::ofstream transitions("switches35.csv",std::ios::app);
+    transitions<<std::setprecision(16);
+    if(last_<0)transitions<<"step,t,cell,zone,from,to,x,y,z,validPair,jump\n";
+    auto changedCell=[&](label i,bool both,scalar jump) {
+        transitions<<step<<','<<t<<','<<i<<','<<zone[i]<<','<<previous[i]<<','<<types[i]<<','
+            <<cc[i].x()<<','<<cc[i].y()<<','<<cc[i].z()<<','<<int(both)<<','<<jump<<'\n';
+    };
+    if(!flow_ && previous.size())forAll(types,i)if(types[i]!=previous[i])changedCell(i,false,0);
     if(flow_){
         const auto& U=mesh.lookupObject<volVectorField>("U");
         const auto& p=mesh.lookupObject<volScalarField>("p");
         const auto& phi=mesh.lookupObject<surfaceScalarField>("phi");
         scalarField div(n,0.),absQ(n,0.);
+        // Integrate on each component to expose cancellation across interfaces.
+        struct Budget {
+            vector ddt=vector::zero, conv=vector::zero, visc=vector::zero, grad=vector::zero, normal=vector::zero;
+            scalar net=0,abs=0,inward=0,outward=0,scale=0,nscale=0,l1=0,nl1=0;
+        };
+        std::vector<Budget> zones(mesh.cellZones().size()+1);
         forAll(nei,i){
             const label a=owner[i],b=nei[i];scalar v=phi[i];
             div[a]+=v;div[b]-=v;absQ[a]+=mag(v);absQ[b]+=mag(v);
             if((types[a]==calc)!=(types[b]==calc)){
                 scalar s=(types[a]==calc?1:-1)*v;inter+=s;absInter+=mag(s);
+                auto& z=zones[zone[types[a]==calc?a:b]];z.net+=s;z.abs+=mag(s);if(s<0)z.inward-=s;else z.outward+=s;
             }
         }
         forAll(mesh.boundaryMesh(),b){
@@ -193,9 +209,15 @@ bool track35::execute()
         auto temp=fvc::ddt(U);
         auto conv=fvc::div(phi,U);
         auto pg=fvc::grad(p);
+        // Independent projection check. This does not replace the Gauss budget.
+        auto normalGrad=fvc::reconstruct(fvc::snGrad(p)*mesh.magSf());
         auto diff=fvc::laplacian(nu,U);
         auto dev=fvc::div(nu*dev2(T(fvc::grad(U))),"div((nuEff*dev2(T(grad(U)))))");
         forAll(vol,i){
+            if(previous.size() && types[i]!=previous[i]){
+                const bool ok=types[i]!=hole && previous[i]!=hole;
+                changedCell(i,ok,ok?mag(p[i]-oldP[i]):0);
+            }
             if(types[i]==hole) continue;
             co=max(co,.5*absQ[i]*dt/vol[i]);
             lo=min(lo,p[i]);hi=max(hi,p[i]);uMax=max(uMax,mag(U[i]));
@@ -207,10 +229,33 @@ bool track35::execute()
             divL1+=mag(div[i]);
             const vector d=(temp()[i]+conv()[i]+pg()[i]-diff()[i]-dev()[i])*vol[i];
             md+=d; ma+=mag(d);
+            auto& z=zones[zone[i]];
+            z.ddt+=vol[i]*temp()[i];z.conv+=vol[i]*conv()[i];
+            z.visc-=vol[i]*(diff()[i]+dev()[i]);z.grad+=vol[i]*pg()[i];z.normal+=vol[i]*normalGrad()[i];
+            const scalar common=vol[i]*(mag(temp()[i])+mag(conv()[i])+mag(diff()[i])+mag(dev()[i]));
+            z.scale+=common+vol[i]*mag(pg()[i]);z.nscale+=common+vol[i]*mag(normalGrad()[i]);
+            z.l1+=mag(d);z.nl1+=mag(d+vol[i]*(normalGrad()[i]-pg()[i]));
             ms+=vol[i]*(mag(temp()[i])+mag(conv()[i])+mag(pg()[i])+mag(diff()[i])+mag(dev()[i]));
         }
+        std::ofstream detail("balance35.csv",std::ios::app);
+        detail<<std::setprecision(16);
+        if(last_<0){
+            detail<<"step,zone,net,abs,in,out,scale,nscale,l1,nl1";
+            for(const char* k:{"ddt","conv","visc","grad","normal"})for(char a:{'X','Y','Z'})detail<<','<<k<<a;
+            detail<<'\n';
+        }
+        label idx=0;
+        for(const auto& z:zones){
+            detail<<step<<','<<idx++<<','<<z.net<<','<<z.abs<<','<<z.inward<<','<<z.outward<<','<<z.scale<<','<<z.nscale<<','<<z.l1<<','<<z.nl1;
+            for(const vector& v:{z.ddt,z.conv,z.visc,z.grad,z.normal})detail<<','<<v.x()<<','<<v.y()<<','<<v.z();
+            detail<<'\n';
+        }
+        detail.close();
+        if(!detail)FatalErrorInFunction<<"Missing zonal budget"<<exit(FatalError);
         oldP=p.primitiveField();
     }
+    transitions.close();
+    if(!transitions)FatalErrorInFunction<<"Missing state history"<<exit(FatalError);
     report<<step<<','<<t<<','<<dt<<','<<n<<','<<cnt[0]<<','<<cnt[1]<<','<<cnt[2]<<','<<changed;
     for(label v:rings)report<<','<<v;
     report<<','<<wrong<<','<<miss<<','<<wall<<','<<invalid<<','<<indirect<<','<<absent<<','<<weightError
