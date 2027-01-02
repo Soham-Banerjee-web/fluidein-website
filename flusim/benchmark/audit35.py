@@ -5,6 +5,7 @@ import numpy as np
 from gate32 import read,require,numerical
 from grid35 import SETS
 from case35 import plan
+from reference35 import verify as verify_inputs
 LIMITS=dict(co=.65,meshCo=.65,gcl=1.e-8,weights=1.e-8,external=.005,interface=.01,
             momentum=.05,localMomentum=.15,continuity=1.e-5,wall=.001,loadJump=.5)
 
@@ -12,7 +13,7 @@ def columns(file):
     with file.open() as s:
         reader=csv.DictReader(s)
         rows=list(reader)
-        require(rows and all(len(x)==len(reader.fieldnames) and None not in x for x in rows),'Empty or malformed '+file.name)
+        require(rows and len(set(reader.fieldnames))==len(reader.fieldnames) and all(len(x)==len(reader.fieldnames) and None not in x and None not in x.values() for x in rows),'Empty or malformed '+file.name)
         data={k:np.array([float(x[k]) for x in rows]) for k in reader.fieldnames}
     require(all(np.isfinite(v).all() for v in data.values()),'Nonfinite '+file.name)
     return data
@@ -72,13 +73,13 @@ def loads(root,name,t):
     for key in ('force','moment'):
         file=root/'postProcessing'/(name+'Load')/'0'/(key+'.dat')
         v=np.array([[float(x) for x in l.replace('(',' ').replace(')',' ').split()] for l in file.read_text().splitlines() if l and not l.startswith('#')])
-        require(len(v)==len(t) and np.isfinite(v).all() and np.allclose(v[:,0],t,atol=1.e-10,rtol=0) and
+        require(v.ndim==2 and v.shape==(len(t),10) and np.isfinite(v).all() and np.allclose(v[:,0],t,atol=1.e-10,rtol=0) and
                 np.allclose(v[:,1:4],v[:,4:7]+v[:,7:10],atol=1.e-7,rtol=1.e-5),'Incomplete load history at '+name)
         vec=v[:,1:4]
         late=vec[len(vec)//2:]
         scale=max(float(np.linalg.norm(late,axis=1).max()),1e-10)
         jump=np.linalg.norm(np.diff(late,axis=0),axis=1)
-        measured[key]=dict(peak=float(np.linalg.norm(vec,axis=1).max()),latePeak=scale,lateJump=float(jump.max()/scale),
+        measured[key]=dict(peakStep=int(np.argmax(np.linalg.norm(vec,axis=1))+1),peak=float(np.linalg.norm(vec,axis=1).max()),latePeak=scale,lateJump=float(jump.max()/scale),
                            lateJumpStep=int(np.argmax(jump)+len(vec)//2+2),last=vec[-1].tolist())
     return measured
 
@@ -162,6 +163,7 @@ def review(root,extended=False):
     ref=read(Path('evidence34.json'))['neutral']['mesh']['meshSha256']
     require(m['rho']==1025 and abs(m['nu']-1.1609756097560977e-6)<1.e-17 and m['speed']==1.5,'Changed reference water')
     require(m['parent']==ref and mode in ('sweep','flow','fixed','deflected','stroke','repeat','quarter','corrected') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
+    verify_inputs(root,m)
     expected=plan(kind,mode,m['refine'])
     require(all(m[k]==v for k,v in expected.items()),'Motion prescription mismatch')
     require('method cellVolumeWeight; allowHoleDonors false;' in (root/'system/fvSchemes').read_text(),'Wrong interpolation')

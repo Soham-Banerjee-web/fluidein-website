@@ -1,0 +1,83 @@
+{
+  "parent": "ea0f5aa18041d92e8e10934b4fefcafd95628c193d3a64f917e6b712943cfeaf",
+  "hinges": {
+    "part_rudder": {
+      "pivot": [
+        -0.8015000224113464,
+        0,
+        0.227999996393919
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ]
+    },
+    "part_elevator": {
+      "pivot": [
+        -0.7640000581741333,
+        0,
+        -0.18000000342726707
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ]
+    },
+    "part_aileron_port": {
+      "pivot": [
+        -0.2440000120550394,
+        0.2659999951720238,
+        -1.862645149230957e-09
+      ],
+      "axis": [
+        0,
+        -1,
+        0
+      ]
+    },
+    "part_aileron_starboard": {
+      "pivot": [
+        -0.2440000120550394,
+        -0.2659999951720238,
+        -1.862645149230957e-09
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ]
+    }
+  },
+  "cuts": {
+    "rudder": {
+      "cells": 277632,
+      "parentIds": "01888964d29646f09e2bcb4c2f5fe2b7036f9c40c73e4c4a208cceb19ce949ab"
+    },
+    "elevator": {
+      "cells": 244224,
+      "parentIds": "9e825b19f7e0055023a08ede1916dc3503c9302f04ed2bccc3becd9136f47c03"
+    },
+    "port": {
+      "cells": 219936,
+      "parentIds": "747b17082f7c087e3e0defc6d09a5f88b8effce64e394b5656e0539be07609bf"
+    },
+    "starboard": {
+      "cells": 219936,
+      "parentIds": "c947bab3811f0ac0b88ef8d91c09d0f8d82b42f883c317e884a17164190ef978"
+    },
+    "aileron": {
+      "cells": 439872,
+      "parentIds": "38c76f0d2868a674feaf6d9ef2a1e330cb2d5b96c469024d61486137f0ea91ef"
+    },
+    "combined": {
+      "cells": 776256,
+      "parentIds": "ddd933b87b18eb0161cce48a2439a838c464a999404d7e2fdbcf8ae972c6c4e7"
+    },
+    "reversal": {
+      "cells": 776256,
+      "parentIds": "ddd933b87b18eb0161cce48a2439a838c464a999404d7e2fdbcf8ae972c6c4e7"
+    }
+  }
+}

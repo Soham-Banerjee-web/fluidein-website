@@ -89,6 +89,25 @@ class Quality(unittest.TestCase):
             b[key][1]=val
             with self.assertRaises(ValueError):audit35.clock(m,b)
 
+    def test_pressure_subiterations(self):
+        from gate32 import numerical
+        log='Courant Number mean: 0.001 max: 0.21\nTime = 0.00004\n'
+        for k in ['Ux','Uy','Uz']+6*['p']:
+            log+='Solving for '+k+', Initial residual = .1, Final residual = 5e-9, No Iterations 1\n'
+        self.assertTrue(numerical(log,1,nonorthogonal=2)['linearTolerancesMet'])
+        with self.assertRaises(ValueError):numerical(log,1)
+        with self.assertRaises(ValueError):numerical(log.rsplit('Solving',1)[0],1,nonorthogonal=2)
+        failed=log.replace('Final residual = 5e-9','Final residual = .01',1)
+        self.assertFalse(numerical(failed,1,nonorthogonal=2)['linearTolerancesMet'])
+
+    def test_short_window_matches_physical_time(self):
+        a=case35.plan('elevator','quarter',1);b=case35.plan('elevator','quarter',4)
+        self.assertEqual(a['poses'],b['poses'])
+        self.assertEqual(a['dt'],4*b['dt'])
+        self.assertEqual(a['steps']*a['dt'],b['steps']*b['dt'])
+        self.assertEqual(a['steps'],8)
+        self.assertEqual(b['steps'],32)
+
     def test_native_must_agree(self):
         log='Exec   : moveDynamicMesh\nTime = 0.2\ncellVolumeWeight : detected 3 mesh regions after overset\n calculated : 9\n interpolated : 2\n hole : 1\nLIVE35 1 t 0.2 receivers 2 lost 0 wrong 0 Co 0 net 0 transfer 0 GCL 1e-14\n'
         a={k:[0] for k in 'miss wrong co externalNet interfaceNet'.split()}
