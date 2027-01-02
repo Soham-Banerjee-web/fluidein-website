@@ -54,18 +54,24 @@ elif [[ "$TRIAL33" == trace34 || "$TRIAL33" == collar34 ]]; then
     mkdir -p 1
     cp 0/zoneID 1/
     /tmp/stencilProbe33 -tracePair -debug-switch inverseDistance=3 2>&1 | tee log.stencil
-elif [[ "$TRIAL33" == pairs33 ]]; then
+elif [[ "$TRIAL33" == pairs33 || "$TRIAL33" == pairs34 ]]; then
     for name in part_rudder part_elevator part_aileron_port part_aileron_starboard; do
         (
         cd "pairs/$name"
-        echo 'oversetInterpolation { method inverseDistance; searchBox (-1.26 -.43 -.30) (1.26 .43 .40); searchBoxDivisions (1260 430 350); }' >>system/fvSchemes
+        flags=()
+        if [[ "$TRIAL33" == pairs34 ]]; then
+            echo 'oversetInterpolation { method inverseDistance; allowHoleDonors false; searchBox (-1.09 -.46 -.30) (-.09 .46 .44); searchBoxDivisions (1000 920 740); }' >>system/fvSchemes
+            flags=(-coverage34)
+        else
+            echo 'oversetInterpolation { method inverseDistance; searchBox (-1.26 -.43 -.30) (1.26 .43 .40); searchBoxDivisions (1260 430 350); }' >>system/fvSchemes
+        fi
         sed -i 's/endTime 0;/endTime 1;/' system/controlDict
         mkdir -p 1
         cp 0/zoneID 1/
         rc=0
         checkMesh -allGeometry -allTopology >log.mesh 2>&1 || rc=$?
         if [[ "$rc" == 0 ]] && grep -q 'Mesh OK' log.mesh; then
-            timeout -k 15s 125s /tmp/stencilProbe33 -tracePair -debug-switch inverseDistance=3 > log.stencil 2>&1 || rc=$?
+            timeout -k 15s 320s /tmp/stencilProbe33 -tracePair "${flags[@]}" -debug-switch inverseDistance=3 > log.stencil 2>&1 || rc=$?
         else
             rc=1
         fi

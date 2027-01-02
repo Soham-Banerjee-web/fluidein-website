@@ -13,7 +13,7 @@ def coverage(cells,valid,pts):
     ix,_=donor33.locate(cells[pos],pts)
     return np.where(ix<0,-1,pos[ix])
 
-def audit(table,meta,mask,stages,dest):
+def audit(table,meta,mask,stages,dest,pair=None):
     x,f,g=table['hull'];nr=x.shape[1]-1
     count=g['cells']
     require(mask.shape==(meta['cells'],) and mask.max()<=3 and meta['ranges']['hull']==[0,count],'Invalid final mask')
@@ -23,7 +23,8 @@ def audit(table,meta,mask,stages,dest):
     _,_,one,two=trace34.rings(cut,trace34.adj4(f),nr)
     edges=np.r_[one,two]
     cc=trace34.centres(x,f,edges)
-    parts=mesh33.PARTS[1:]
+    parts=mesh33.PARTS[1:] if pair is None else (pair,)
+    require((pair is None or pair in mesh33.PARTS[1:]) and set(table)==set(meta['ranges'])=={'hull',*parts},'Wrong geometric regions')
     near=[]
     # Separate controls are well apart. Require each donor to be in its own block.
     for name in parts:

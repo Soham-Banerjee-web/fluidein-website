@@ -7,7 +7,7 @@ from gate32 import read,require
 
 def prepare(root):
     points,faces,q=bridge33.read_geometry(root)
-    require(q['design']=='focused' and q['nativeMeshOK'] and q['overlap']['complete']
+    require(q['design'] in ('focused','collars34') and q['nativeMeshOK'] and q['overlap']['complete']
             and q['meshSha256']==focus33.digest(root/'constant/polyMesh'),'Wrong focused grid')
     def block(name):
         g=q['regions'][name]
@@ -62,8 +62,23 @@ def review(root):
             mesh33.review(p,pair=name)
             row['stages']=stages(p,info)
             stencil33.probe(p,pair=name)
+            if q['design']=='collars34':
+                import trace34,proof34,layers34
+                table=trace34.blocks(*bridge33.read_geometry(p),pair=name)
+                mask=np.fromfile(p/'native33.mask',dtype=np.uint8)
+                n=info['regions']['hull']['cells']
+                x,f,_=table['hull']
+                stages=np.load(p/'native33.stages.npz')
+                tr=trace34.trace(x,f,{name:table[name]},stages,mask[:n],p)
+                row['trace']=tr
+                hits=proof34.lookup(np.loadtxt(p/'native33.coverage',dtype=np.int64,ndmin=2),mask)
+                states=dict(allCellTypes_hole=mask[:n],allStencil_hole=(hits[:n]>=0).astype(np.int32))
+                row['active']=layers34.audit(table,info,mask,states,p,pair=name)
+                row['nativeCoverage']=proof34.proof(table,info,mask,hits,p,pair=name)
+                require(row['active']['complete'] and row['nativeCoverage']['complete'],'Incomplete pair coverage')
+                require(not tr['brokenFaces'] and not tr['parts'][name]['secondWithoutCandidate'],'Unprotected pair front')
             row['passed']=True
-        except (OSError,ValueError) as err:row['error']=str(err)
+        except (OSError,ValueError,KeyError) as err:row['error']=str(err)
         if (p/'stencil33.json').is_file():
             row['native']=read(p/'stencil33.json')
         print('PAIRS33',name,row,flush=True)

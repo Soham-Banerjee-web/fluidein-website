@@ -12,7 +12,9 @@ def lookup(rows,mask):
     data[ids]=donors
     return data
 
-def proof(table,q,mask,hits,dest=None):
+def proof(table,q,mask,hits,dest=None,pair=None):
+    parts=mesh33.PARTS if pair is None else ('hull',pair)
+    require((pair is None or pair in mesh33.PARTS[1:]) and set(table)==set(q['ranges'])==set(parts),'Wrong native regions')
     a,f,h=table['hull'];nr=h['radialLayers'];n=h['cells']
     require(len(mask)==q['cells']==len(hits) and q['ranges']['hull']==[0,n],'Invalid mask size')
     cut=mask[:n]==2
@@ -21,7 +23,7 @@ def proof(table,q,mask,hits,dest=None):
     require(len(first)>0 and len(second)>0,'Empty transfer band')
     require(np.array_equal(np.sort(first),np.flatnonzero(mask[:n]==1)),'Unexpected receiver placement')
     part=np.full(len(mask),-1,np.int8)
-    for i,name in enumerate(mesh33.PARTS):
+    for i,name in enumerate(parts):
         start,end=q['ranges'][name];part[start:end]=i
     require(part.min()>=0,'Incomplete native regions')
     failures=[]
@@ -35,7 +37,7 @@ def proof(table,q,mask,hits,dest=None):
         inactive=mask[ids]!=(1 if level==1 else 0)
         if dest is not None and (bad|inactive).any():
             failed=ids[bad|inactive]
-            key=mesh33.PARTS[part[failed[0]]]
+            key=parts[part[failed[0]]]
             local=failed-q['ranges'][key][0]
             xyz=trace34.centres(*table[key][:2],local)
             for ix,p,miss,wrong in zip(failed,xyz,bad[bad|inactive],inactive[bad|inactive]):
@@ -43,7 +45,7 @@ def proof(table,q,mask,hits,dest=None):
         return dict(total=len(ids),missingSolved=int(bad.sum()),wrongType=int(inactive.sum()),
                     firstFailureIds=ids[bad|inactive][:10].tolist())
     result={'background':[check(first,1,'background'),check(second,2,'background')]}
-    for name in mesh33.PARTS[1:]:
+    for name in parts[1:]:
         start,end=q['ranges'][name]
         m=table[name][2]['radialLayers']
         result[name]=[check(np.arange(start+m-level,end,m),level,'control') for level in [1,2]]

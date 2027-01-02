@@ -80,9 +80,11 @@ def trace(x,f,controls,stages,mask,directory):
     print('TRACE34',rec,flush=True)
     return rec
 
-def blocks(points,faces,meta):
+def blocks(points,faces,meta,pair=None):
     table={}
-    for name in mesh33.PARTS:
+    parts=mesh33.PARTS if pair is None else ('hull',pair)
+    require((pair is None or pair in mesh33.PARTS[1:]) and set(meta['regions'])==set(parts),'Wrong mesh regions')
+    for name in parts:
         k=meta['regions'][name]
         ids,inv=np.unique(faces[name][:,::-1],return_inverse=True)
         x=points[ids[:,None]+np.arange(k['radialLayers']+1)]

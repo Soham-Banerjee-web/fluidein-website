@@ -249,7 +249,7 @@ jobs:
           tar -xf /tmp/standard33.tar
           mode="${{ needs.checks.outputs.mode }}"
           case "$mode" in
-            probe34) mode=compare34 ;;
+            probe34) mode=guard34 ;;
             commission|adaptive34) mode=guard34 ;;
           esac
           export OPENBLAS_NUM_THREADS=1 FLOW=tow-15 GRID=standard
@@ -266,6 +266,9 @@ jobs:
           docker run --rm -e TRIAL33="$mode" --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
           if [[ "$mode" == compare34 || "$mode" == guard34 ]]; then
             python3 -u -B compare34.py "$mode"
+            python3 -u -B pairs33.py prepare
+            docker run --rm -e TRIAL33=pairs34 --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
+            python3 -u -B pairs33.py review
             exit $?
           fi
           python3 -B -c 'from pairs33 import stages,read,Path; p=Path("vehicle33"); print("STAGES34",stages(p,read(p/"assembly33.json")))'
@@ -288,6 +291,12 @@ jobs:
             flusim/benchmark/vehicle33/compare/*/log.*
             flusim/benchmark/vehicle33/compare/*/status
             flusim/benchmark/vehicle33/compare/*/fvSchemes
+            flusim/benchmark/vehicle33/pairs/*/*.json
+            flusim/benchmark/vehicle33/pairs/*/*.csv
+            flusim/benchmark/vehicle33/pairs/*/native33.*
+            flusim/benchmark/vehicle33/pairs/*/log.*
+            flusim/benchmark/vehicle33/pairs/*/status
+            flusim/benchmark/vehicle33/pairs/*/system/fvSchemes
   walls33:
     needs: checks
     if: contains(fromJSON('["walls33","pilots33","all33","commission"]'), needs.checks.outputs.mode)
