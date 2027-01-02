@@ -34,7 +34,7 @@ jobs:
           python3 -B test_adaptive32.py
           python3 -B test_adaptive33.py
           bash -n stencil33.sh
-          python3 -m py_compile collar34.py trace34.py elevator34.py margin33.py pairs33.py focus33.py bridge33.py represent33.py stencil33.py
+          python3 -m py_compile patch34.py layers34.py compare34.py collar34.py trace34.py elevator34.py margin33.py pairs33.py focus33.py bridge33.py represent33.py stencil33.py
       - name: Isolate mesh diagnostics from full commissioning
         id: route
         run: |
@@ -42,7 +42,7 @@ jobs:
           import json, os, re
           message=json.load(open(os.environ['GITHUB_EVENT_PATH']))['head_commit']['message']
           replay=re.search(r'\[audit32:(\d+)\]',message)
-          mode=('collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -222,7 +222,7 @@ jobs:
           retention-days: 7
   commission34:
     needs: checks
-    if: contains(fromJSON('["trace34","collar34"]'), needs.checks.outputs.mode)
+    if: contains(fromJSON('["trace34","collar34","compare34"]'), needs.checks.outputs.mode)
     runs-on: ubuntu-24.04
     timeout-minutes: 28
     defaults:
@@ -246,7 +246,7 @@ jobs:
           mode="${{ needs.checks.outputs.mode }}"
           export OPENBLAS_NUM_THREADS=1 FLOW=tow-15 GRID=standard
           python3 -B adaptive17.py make aligned-double
-          if [[ "$mode" == collar34 ]]; then
+          if [[ "$mode" != trace34 ]]; then
             python3 -m pip install --user --break-system-packages --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
             python3 -u -B collar34.py
           else
@@ -254,7 +254,12 @@ jobs:
           fi
           docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd vehicle33; checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh'
           python3 -B mesh33.py review
+          mkdir -p vehicle33/compare/{inverse,volume}
           docker run --rm -e TRIAL33="${{ needs.checks.outputs.mode }}" --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
+          if [[ "$mode" == compare34 ]]; then
+            python3 -u -B compare34.py
+            exit 0
+          fi
           python3 -B -c 'from pairs33 import stages,read,Path; p=Path("vehicle33"); print("STAGES34",stages(p,read(p/"assembly33.json")))'
           python3 -B trace34.py
           python3 -B stencil33.py
@@ -269,6 +274,12 @@ jobs:
             flusim/benchmark/vehicle33/*.csv
             flusim/benchmark/vehicle33/native33.*
             flusim/benchmark/vehicle33/log.*
+            flusim/benchmark/vehicle33/compare/*/*.json
+            flusim/benchmark/vehicle33/compare/*/*.csv
+            flusim/benchmark/vehicle33/compare/*/native33.*
+            flusim/benchmark/vehicle33/compare/*/log.*
+            flusim/benchmark/vehicle33/compare/*/status
+            flusim/benchmark/vehicle33/compare/*/fvSchemes
   walls33:
     needs: checks
     if: contains(fromJSON('["walls33","pilots33","all33","commission"]'), needs.checks.outputs.mode)

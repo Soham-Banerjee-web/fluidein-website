@@ -28,7 +28,7 @@ def window(x):
     t=np.clip(x,0.,1.)
     return t*t*(3.-2*t)
 
-def grow(name,x,f,layers=11,total=.084,relax=.32,slope=1.25,limit=.001):
+def grow(name,x,f,layers=11,total=.084,relax=.32,slope=1.25,limit=.001,envelope=None):
     M=adjacency(f)
     w=x[:,0];start=x[:,-1];a=start
     radial=unit(start-w)
@@ -40,7 +40,7 @@ def grow(name,x,f,layers=11,total=.084,relax=.32,slope=1.25,limit=.001):
         n=normals(a,f)
         for _ in range(2):n=unit(n+M@n)
         d=unit(.65*n+.15*radial+.20*inner)
-        available=(clearance(a)-limit)
+        available=(clearance(a)-limit) if envelope is None else envelope(a)-limit
         step=np.minimum(maxstep/layers,available*slope/(layers-k))
         b=a+d*step[:,None]
         lap=M@b-b
@@ -81,10 +81,34 @@ def respace(x,midpoint,lower=0.001,relax=.25):
     return y
 
 # Extra layers, target reach in open water, tangential smoothing, hull stand-off [m].
-PLANS={'part_rudder':(9,.078,.36,.0017),
+PLANS={'part_rudder':(9,.078,.36,.0018),
        'part_elevator':(11,.075,.45,.006),
-       'part_aileron_port':(10,.068,.26,.0029),
-       'part_aileron_starboard':(10,.068,.26,.0029)}
+       'part_aileron_port':(10,.068,.28,.0033),
+       'part_aileron_starboard':(10,.068,.28,.0033)}
+
+def envelope(source,name,angles=(-5.,0.,5.)):
+    from scipy.spatial.transform import Rotation
+    h=read(source/'condition.json')['hinges'][name]
+    p=np.asarray(h['pivot'])
+    axis=np.asarray(h['axis'])
+    require(p.shape==(3,) and np.isfinite(p).all() and abs(np.linalg.norm(axis)-1)<1.e-10,'Invalid hinge')
+    rotations=[Rotation.from_rotvec(axis*np.deg2rad(a)) for a in angles]
+    return lambda v:np.min([clearance(r.apply(v-p)+p) for r in rotations],axis=0)
+
+def check_sweep(source,name,x):
+    from scipy.spatial.transform import Rotation
+    h=read(source/'condition.json')['hinges'][name]
+    p=np.array(h['pivot'])
+    pts,tris,_=surface20.read(source/'constant/triSurface/hull.stl')
+    tri=np.array(pts)[np.array(tris)]
+    out={}
+    for theta in [-5.,-2.5,0.,2.5,5.]:
+        r=Rotation.from_rotvec(np.asarray(h['axis'])*np.deg2rad(theta))
+        v=r.apply(x[:,-1]-p)+p
+        d=np.linalg.norm(v,axis=1)-np.linalg.norm(hull33.project(tri,v),axis=1)
+        out[str(theta)]=dict(minRadialMarginM=float(d.min()),intrusions=int((d<=0.).sum()))
+    require(not any(s['intrusions'] for s in out.values()),'Rigid pose fringe crosses source hull')
+    return out
 
 def geometry(source,name,x,f):
     require(name in PLANS and x.shape[1]==11,'Unsupported source block')
@@ -92,7 +116,9 @@ def geometry(source,name,x,f):
     if name=='part_elevator':
         x,details['wallFit']=elevator34.fit(source,x,f)
     nl,target,relax,limit=PLANS[name]
-    y=respace(grow(name,x,f,nl,target,relax,1.,limit),10)
+    limit_motion=envelope(source,name) if name=='part_elevator' else None
+    y=respace(grow(name,x,f,nl,target,relax,1.,limit,limit_motion),10)
+    details['rigidFringeSweep']=check_sweep(source,name,y)
     require(np.array_equal(y[:,0],x[:,0]) and np.isfinite(y).all(),'Wall changed')
     details.update(extraLayers=nl,reachM=target,requestedStandOffM=limit,relaxation=relax)
     return y,details

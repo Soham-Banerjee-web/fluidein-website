@@ -20,7 +20,33 @@ EXE_LIBS = -loverset -ldynamicFvMesh -ldynamicMesh -lfiniteVolume -lmeshTools
 MAKE
 wmake
 cd /study/vehicle33
-if [[ "$TRIAL33" == trace34 || "$TRIAL33" == collar34 ]]; then
+if [[ "$TRIAL33" == compare34 ]]; then
+    sed -i 's/endTime 0;/endTime 1;/' system/controlDict
+    cp system/fvSchemes /tmp/base34
+    for method in inverse volume; do
+        folder="compare/$method"
+        mkdir -p 1
+        cp 0/zoneID 1/
+        cp /tmp/base34 system/fvSchemes
+        if [[ "$method" == inverse ]]; then
+            echo 'oversetInterpolation { method inverseDistance; allowHoleDonors false; searchBox (-1.09 -.46 -.30) (-.09 .46 .44); searchBoxDivisions (1000 920 740); }' >>system/fvSchemes
+            flags=(-debug-switch inverseDistance=3)
+        else
+            echo 'oversetInterpolation { method cellVolumeWeight; allowHoleDonors false; }' >>system/fvSchemes
+            flags=(-debug-switch cellVolumeWeight=3)
+        fi
+        cp system/fvSchemes "$folder/"
+        rc=0
+        timeout -k 15s 320s /tmp/stencilProbe33 -tracePair "${flags[@]}" > "$folder/log.stencil" 2>&1 || rc=$?
+        echo "$rc" > "$folder/status"
+        echo "PROBE34 $method status $rc"
+        tail -15 "$folder/log.stencil"
+        for output in native33.mask native33.donors 1; do
+            if test -e "$output"; then mv "$output" "$folder/"; fi
+        done
+    done
+    cp /tmp/base34 system/fvSchemes
+elif [[ "$TRIAL33" == trace34 || "$TRIAL33" == collar34 ]]; then
     echo 'oversetInterpolation { method inverseDistance; searchBox (-1.26 -.43 -.30) (1.26 .43 .40); searchBoxDivisions (1260 430 350); }' >>system/fvSchemes
     sed -i 's/endTime 0;/endTime 1;/' system/controlDict
     mkdir -p 1

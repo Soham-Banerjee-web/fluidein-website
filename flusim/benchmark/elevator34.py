@@ -44,4 +44,5 @@ def fit(source,x,f):
               maxNodeDisplacement=float(np.linalg.norm(shift,axis=1).max()),residualM=float(z-target),
               verticesMoved=len(ids),nodeIds=q.tolist())
     require(abs(z-target)<1.e-6 and z<WITNESS[2] and abs(upper(source,moved[:,:2])-moved[:,2]).max()<1.e-9,'Wall fit failed')
-    return y,meta
+    import patch34
+    return patch34.register(source,x,y,f,q,meta)
