@@ -17,6 +17,7 @@ class Tests(unittest.TestCase):
         f=[[0,1,2,3],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]]
         a=quality24.evaluate(p,f,np.zeros(6,int),np.array([],int),np.ones(6,bool))
         self.assertAlmostEqual(a['allFaceDenominator'][0],1)
+        self.assertAlmostEqual(a['openCFD2312SquaredArea'][0],1)
         a=quality24.evaluate(p,f,np.zeros(6,int),np.array([],int),np.zeros(6,bool))
         self.assertEqual(a['allFaceDenominator'][0],0)
     def test_wall(self):

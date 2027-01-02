@@ -27,7 +27,15 @@ def evaluate(points,faces,owner,neighbour,coupled):
     np.add.at(insum,owner[internal],mag[internal]);np.add.at(tensor,owner[internal],outer[internal])
     np.add.at(insum,neighbour,mag[:len(neighbour)]);np.add.at(tensor,neighbour,outer[:len(neighbour)])
     def calc(t,s):return 27*np.linalg.det(t/np.maximum(s[:,None,None],1e-100))
-    return {'legacyInternal':calc(tensor,insum),'allFaceDenominator':calc(tensor,allsum),'allFaces':calc(alltensor,allsum)}
+    # OpenCFD primitiveMeshTools 2312, full 3D: squared area vectors
+    # normalized by mean coupled/internal face area, cube determinant / 8.
+    squared=a[:,:,None]*a[:,None,:]
+    st=np.zeros_like(tensor);nf=np.zeros(n)
+    np.add.at(st,owner[internal],squared[internal]);np.add.at(nf,owner[internal],1)
+    np.add.at(st,neighbour,squared[:len(neighbour)]);np.add.at(nf,neighbour,1)
+    avg=insum/np.maximum(nf,1)
+    of=np.abs(np.linalg.det(st/np.maximum(avg[:,None,None]**2,1e-100)))/8
+    return {'legacyInternal':calc(tensor,insum),'allFaceDenominator':calc(tensor,allsum),'allFaces':calc(alltensor,allsum),'openCFD2312SquaredArea':of}
 def audit(case):
     mesh=case/'constant/polyMesh';log=case/'log.checkMesh'
     out={'nativeCheckCompleted':False,'scope':'calibration only; never replaces checkMesh'}
@@ -45,7 +53,7 @@ def audit(case):
     out['patches']=patches
     proxy=evaluate(pts,faces,own,nei,coupled)
     badset=mesh/'sets/cellDeterminant'
-    truth=None
+    truth=None;native_values=None
     if badset.exists():truth=set(map(int,lists(badset,'labels')))
     elif out['nativeCountFromLog']==0:truth=set()
     # Native field provides individual values even when no cellSet was written.
@@ -55,14 +63,15 @@ def audit(case):
         m=re.search(r'internalField\s+nonuniform\s+List<scalar>\s+(\d+)\s*\(([^)]*)\)',f,re.S)
         if m:
             v=np.fromstring(m[2],sep=' ')
-            if len(v)==len(next(iter(proxy.values()))):out['nativeFieldCount']=int((v<.001).sum());truth=set(np.flatnonzero(v<.001))
+            if len(v)==len(next(iter(proxy.values()))):out['nativeFieldCount']=int((v<.001).sum());truth=set(np.flatnonzero(v<.001));native_values=v
     out['nativeCellIdsAvailable']=truth is not None
     out['variants']={}
     for name,v in proxy.items():
         pred=set(np.flatnonzero(v<.001));r=dict(failed=len(pred),minimum=float(v.min()))
         if truth is not None:r.update(falseNegatives=len(truth-pred),falsePositives=len(pred-truth),truePositives=len(pred&truth))
+        if native_values is not None:r['nativeMaxAbsoluteError']=float(np.max(np.abs(v-native_values)))
         out['variants'][name]=r
-    out['conservativeProxyFailed']=int((np.minimum(proxy['legacyInternal'],proxy['allFaceDenominator'])<.001).sum())
+    out['conservativeProxyFailed']=int((np.minimum(proxy['openCFD2312SquaredArea'],proxy['allFaceDenominator'])<.001).sum())
     # Identify defects adjacent to an artificial lateral perimeter from native cell labels.
     if truth is not None and (case/'flat24.json').exists():
         q=json.loads((case/'flat24.json').read_text());cent=np.zeros((len(next(iter(proxy.values()))),3));count=np.zeros(len(cent))

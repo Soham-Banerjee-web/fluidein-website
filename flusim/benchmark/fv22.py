@@ -32,7 +32,13 @@ def evaluate(points,tets):
     all_area=np.linalg.norm(np.cross(p[f[:,1]]-p[f[:,0]],p[f[:,2]]-p[f[:,0]]),axis=1)*.5
     total=np.zeros(len(t));np.add.at(total,owner,all_area)
     det_boundary=27*np.linalg.det(tensor/np.maximum(total[:,None,None],1e-100))
-    det=np.minimum(det_legacy,det_boundary)
+    # OpenCFD primitiveMeshTools 2312 full-3D determinant formulation.
+    squared=n[:,:,None]*n[:,None,:]*.25; st=np.zeros_like(tensor);nf=np.zeros(len(t))
+    for k0 in (j,k):
+        np.add.at(st,k0,squared);np.add.at(nf,k0,1)
+    avg=areas/np.maximum(nf,1)
+    det_ref=np.abs(np.linalg.det(st/np.maximum(avg[:,None,None]**2,1e-100)))/8
+    det=np.minimum(det_ref,det_boundary)
     return dict(cells=len(t),internalFaces=len(ix),maxNonOrthogonality=float(angle.max()) if len(angle) else None,
         facesAbove65=int((angle>65).sum()),facesAbove70=int((angle>70).sum()),lowInterpolationWeight=int((w<.05).sum()),
-        lowVolumeRatio=int((ratio<.01).sum()),lowDeterminantProxy=int((det<.001).sum()),minDeterminantProxy=float(det.min()),legacyLowDeterminantProxy=int((det_legacy<.001).sum()),boundaryNormalizedLowDeterminantProxy=int((det_boundary<.001).sum()),scope='tetra core centroid-based proxy; authoritative OpenFOAM check still required')
+        lowVolumeRatio=int((ratio<.01).sum()),lowDeterminantProxy=int((det<.001).sum()),minDeterminantProxy=float(det.min()),legacyLowDeterminantProxy=int((det_legacy<.001).sum()),boundaryNormalizedLowDeterminantProxy=int((det_boundary<.001).sum()),sourceBasedLowDeterminantProxy=int((det_ref<.001).sum()),scope='tetra core centroid-based proxy; authoritative OpenFOAM check still required')
