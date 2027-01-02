@@ -19,7 +19,7 @@ def rays(path,ratio):
         if not len(x) or np.ptp(x)>1e-6 or max(x)>=1:raise ValueError('Non-star or insufficient block clearance')
         return center+d*x.min()
     return hit
-def trial(case,n,ratio=.75,reach=7,depth=3,grading=1.):
+def trial(case,n,ratio=.75,reach=7,depth=3,grading=1.,bias=0.,bodyRatio=.91):
     from gap29 import geometry,audit as screen
     o,B,gap=geometry(case);normal=B[2]
     base=case/'constant/triSurface'
@@ -38,9 +38,12 @@ def trial(case,n,ratio=.75,reach=7,depth=3,grading=1.):
         return min(ceiling,plane)
     if min(sep(x,y)-z for x,y,z in hp)<=0 or min(z-sep(x,y) for x,y,z in rp)<=0:
         raise ValueError('Separating surface crosses geometry')
-    def axis(a,b,c,d,m):return np.r_[np.linspace(a,b,m+1)[:-1],np.linspace(b,c,n+1),np.linspace(c,d,m+1)[1:]]
+    def line(b,c):
+        t=np.linspace(0,1,n+1)
+        return b+(c-b)*((1-bias)*t+bias*.5*(1-np.cos(np.pi*t)))
+    def axis(a,b,c,d,m):return np.r_[np.linspace(a,b,m+1)[:-1],line(b,c),np.linspace(c,d,m+1)[1:]]
     def block(tag,name,X,Y,Z):
-        hit=rays(case/'constant/triSurface'/(name+'.stl'),ratio if tag==5 else .91);cache={};size=[len(v)-1 for v in (X,Y,Z)]
+        hit=rays(case/'constant/triSurface'/(name+'.stl'),ratio if tag==5 else bodyRatio);cache={};size=[len(v)-1 for v in (X,Y,Z)]
         def node(key,k):
             if key not in cache:
                 i,j,l=key;x=X[i];y=Y[j];z=Z[l];plane=sep(x,y)
@@ -78,7 +81,7 @@ def trial(case,n,ratio=.75,reach=7,depth=3,grading=1.):
     def joint_ids(shared,face):return set(shared.values())
     x=axis(hp[:,0].min()-reach*gap,xmin,xmax,hp[:,0].max()+reach*gap,2*n);y=axis(-ceiling,-width,width,ceiling,n)
     block(4,'hull',x,y,np.linspace(0,1,2*n+1))
-    block(5,'part_rudder',np.linspace(xmin,xmax,n+1),np.linspace(-width,width,n+1),np.linspace(0,1,n+1))
+    block(5,'part_rudder',line(xmin,xmax),line(-width,width),np.linspace(0,1,n+1))
     if len(links)!=n*n or any(a!=[4,5] for a in links.values()):raise ValueError('Unpaired joint')
     h=np.array([v for t,m,v in elems if t==5])-1;p=np.array(list(pts.values()))
     ok=bool(elliptic23.positive(p,h));audit=dict(radialLayers=nr,sharedQuads=len(links),cells=len(h),wallSamples=samples,positiveCorners=ok,scope='two-body local block experiment, outer surfaces are artificial; no flow authorisation')

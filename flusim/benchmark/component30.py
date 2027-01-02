@@ -1,14 +1,19 @@
 from component29 import assess,build as previous,conforming20
-import junction30,shell30,sys,json
+import junction30,section30,sys,json
 from pathlib import Path
 def build(case,k,n):
     if k not in ('junction','part_elevator'):return previous(case,k,n)
     joint=k=='junction'
-    options=[(.75,7,3,1.),(.66,7,3,1.),(.74,8,3,.85),(.62,8,4,1.),(.72,7,2,1.)] if joint else [(n,3,h,k,t,1.,True) for h,t in [(.38,1.16),(.22,1.28),(.14,1.12),(.09,1.21),(.28,.94)]]
+    options=[(.75,7,3,1.)] if n==6 else [
+        (.70,9,4,1.,.25,.88),(.75,9,5,1.,-.28,.89),
+        (.82,8,5,1.,.4,.92),(.66,10,5,1.15,.86,.88),
+        (.81,10,6,1.,-.4,.92),(.78,9,6,.9,.1,.86)]
+    if not joint:
+        options=[(n,3,h,k,t,b,True) for h,t,b in [(.4,1.31,0.),(.42,1.38,.18),(.28,1.27,.22),(.38,1.42,.35),(.32,1.3,.1)]]
     records=[];best=float('inf');saved=None
     for opt in options:
         try:
-            (junction30.trial if joint else shell30.generate_trial)(case,*((n,)+opt if joint else opt))
+            (junction30.trial if joint else section30.generate_trial)(case,*((n,)+opt if joint else opt))
             q=json.loads((case/('junction30.json' if joint else 'shell30.json')).read_text())
             if joint:q=q['proxy']
             cost=max(q['angle']/63,.0012/max(q['det'],1e-20),.055/max(q['weight'],1e-20))
