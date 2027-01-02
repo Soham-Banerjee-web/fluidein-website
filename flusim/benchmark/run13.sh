@@ -1,5 +1,6 @@
 source /usr/lib/openfoam/openfoam2606/etc/bashrc
 set -e
+if [[ "$RUN" == steady17-* ]]; then exec bash adaptive17.sh; fi
 if [[ "$RUN" == steady16-* ]]; then exec bash flow16.sh; fi
 if [[ "$RUN" == startup16-* ]]; then exec bash startup16.sh; fi
 if [[ "$RUN" == steady-* ]]; then exec bash flow15.sh; fi

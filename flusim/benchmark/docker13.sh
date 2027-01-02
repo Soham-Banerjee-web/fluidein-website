@@ -6,7 +6,7 @@ docker run --rm -e RUN -e FLOW --entrypoint /bin/bash -e HOSTID="$(id -u)" -v "$
   dpkg -l | grep openfoam
   ls /etc/apt/sources.list.d
   export DEBIAN_FRONTEND=noninteractive
-  if [[ "$RUN" != mesh-* && "$RUN" != vp-*-disk-* && "$RUN" != steady-* && "$RUN" != steady16-* ]] && [ ! -x /usr/lib/openfoam/openfoam2606/wmake/wmake ]; then
+  if [[ "$RUN" != mesh-* && "$RUN" != vp-*-disk-* && "$RUN" != steady-* && "$RUN" != steady16-* && "$RUN" != steady17-* ]] && [ ! -x /usr/lib/openfoam/openfoam2606/wmake/wmake ]; then
     ready=0
     for delay in 0 30 90 180 300; do
       sleep "$delay"
