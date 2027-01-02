@@ -14,6 +14,7 @@ def expected():
     wanted.update('raw35/result35-'+k+'-'+mode+'-1' for k in ('rudder','port') for mode in ('corrected','extra'))
     wanted.update('raw35/result35-elevator-quarter-'+str(r) for r in (1,4))
     wanted.update('raw35/result35-combined-crossing-'+str(r) for r in (1,2))
+    wanted.update(('raw35/result35-combined-sweep-2','raw35/result35-reversal-sweep-2','raw35/result35-elevator-flow-4'))
     return wanted
 
 def export(sources,partial=False):
@@ -87,8 +88,9 @@ def export(sources,partial=False):
             j=int(row['step']);cell=int(row['cell']);host=int(row['host'])
             part=next((name for name,(lo,hi) in q['ranges'].items() if lo<=host<hi),'none')
             prev=transitions.get((j,cell),{}).get('from','')
+            after=transitions.get((j+1,cell),{}).get('to','')
             faultRows.append([label,j,row['t'],row['reason'],cell,int(ids[cell]),row['region'],row['layer'],prev,
-                   row['state'],host,int(ids[host]) if host>=0 else '',part,row['x'],row['y'],row['z']])
+                   row['state'],after,host,int(ids[host]) if host>=0 else '',part,row['x'],row['y'],row['z']])
         for file,target in [('balance35.csv',balances),('courant35.csv',peakRows)]:
             if not (p/file).is_file():continue
             b=columns(p/file)
@@ -106,6 +108,9 @@ def export(sources,partial=False):
         for k,mode in profiles():
             if mode in ('flow','fixed','repeat'):
                 require(results[k+'-'+mode+'-1']['digest']==results[k+'-sweep-1']['digest'],'Wrong case geometry '+k)
+        for name in ('combined','reversal'):
+            require(results[name+'-sweep-2']['digest']==results[name+'-sweep-1']['digest'],'Refined sweep changed grid')
+        require(results['elevator-flow-4']['digest']==results['elevator-flow-1']['digest'],'Refined elevator changed grid')
         require(results['combined-crossing-1']['digest']==results['combined-crossing-2']['digest']==results['combined-sweep-1']['digest'],'Changed crossing geometry')
         for name in ['rudder','port']:
             for mode in ['corrected','extra']:
@@ -120,7 +125,7 @@ def export(sources,partial=False):
     save('motion35.csv',[['case',*keys,'solverCoBeforeStep','globalCorrector1','globalCorrector2']]+stateRows)
     save('control35.csv',[['case','step','seconds','control','commandDeg','measuredDeg','FxN','FyN','FzN','MxNm','MyNm','MzNm']]+poseRows)
     save('components35.csv',balances)
-    save('faults35.csv',[['case','step','time','reason','cell','parentCell','region','expectedLayer','previousOnChange','state','host','parentHost','hostRegion','x','y','z']]+faultRows)
+    save('faults35.csv',[['case','step','time','reason','cell','parentCell','region','expectedLayer','previousOnChange','state','nextOnChange','host','parentHost','hostRegion','x','y','z']]+faultRows)
     save('courant35.csv',peakRows)
     info=dict(schema=1,passed=not partial and all(x['passed'] for x in results.values()),solverQualified=False,fullVehicleStarted=False,limits=LIMITS,
               partial=partial,files=archive,records=results,reference='reference35.json',

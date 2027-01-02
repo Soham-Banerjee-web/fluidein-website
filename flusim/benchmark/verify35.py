@@ -93,6 +93,15 @@ def check(root=Path('.'),partial=False):
             require(len(c)==n*6,'Missing Courant extrema')
             surface=np.asarray([float(row['co']) for row in c]).reshape(n,6)[:,1::2].max(1)
             require(equal(a['solverCoBeforeStep'][1:],2*surface[:-1]),'Mismatched operator')
+    if not partial:
+        faults=ledgers['faults35.csv']
+        for mode,rows in faults.items():
+            changed=[x for x in rows if x['previousOnChange']!='']
+            for x in changed:
+                require(x['previousOnChange']!=x['state'] and x['nextOnChange']!=x['state'],'Inconsistent transition ledger')
+        for k in ('combined','reversal'):
+            require(evidence['records'][k+'-sweep-1']['digest']==evidence['records'][k+'-sweep-2']['digest'],'Changed motion grid')
+        require(evidence['records']['elevator-flow-1']['digest']==evidence['records']['elevator-flow-4']['digest'],'Changed flow grid')
     print('Verified',len(labels),'archived cases,',evidence['files']['motion35.csv']['rows'],'updates. Vehicle release blocked.')
     return len(labels)
 
