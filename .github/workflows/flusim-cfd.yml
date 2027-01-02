@@ -34,7 +34,7 @@ jobs:
           python3 -B test_adaptive32.py
           python3 -B test_adaptive33.py
           bash -n stencil33.sh
-          python3 -m py_compile focus33.py bridge33.py represent33.py stencil33.py
+          python3 -m py_compile pairs33.py focus33.py bridge33.py represent33.py stencil33.py
       - name: Isolate mesh diagnostics from full commissioning
         id: route
         run: |
@@ -42,7 +42,7 @@ jobs:
           import json, os, re
           message=json.load(open(os.environ['GITHUB_EVENT_PATH']))['head_commit']['message']
           replay=re.search(r'\[audit32:(\d+)\]',message)
-          mode=('band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -154,7 +154,7 @@ jobs:
     needs: [checks, mesh33]
     if: >-
       always() && needs.checks.result == 'success' &&
-      (contains(fromJSON('["band33","weights33"]'), needs.checks.outputs.mode) ||
+      (contains(fromJSON('["pairs33","band33","weights33"]'), needs.checks.outputs.mode) ||
        (contains(fromJSON('["replay33","all33","commission"]'), needs.checks.outputs.mode) && needs.mesh33.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 16
@@ -170,22 +170,32 @@ jobs:
         with:
           name: standard33-grid
           github-token: ${{ github.token }}
-          run-id: ${{ contains(fromJSON('["band33","weights33"]'), needs.checks.outputs.mode) && '53282148322' || github.run_id }}
+          run-id: ${{ contains(fromJSON('["pairs33","band33","weights33"]'), needs.checks.outputs.mode) && '53282148322' || github.run_id }}
           path: /tmp
       - name: Build OpenFOAM donor map without advancing a flow solution
         run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
           tar -xf /tmp/standard33.tar
-          if [[ "${{ needs.checks.outputs.mode }}" == band33 ]]; then
-            export OPENBLAS_NUM_THREADS=1 FLOW=tow-15 GRID=standard
-            python3 -B adaptive17.py make aligned-double
+          mode="${{ needs.checks.outputs.mode }}"
+          export OPENBLAS_NUM_THREADS=1 FLOW=tow-15 GRID=standard
+          python3 -B adaptive17.py make aligned-double
+          bridge_status=0
+          if [[ "$mode" == band33 || "$mode" == pairs33 ]]; then
             python3 -B focus33.py
             docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd vehicle33; checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh'
             python3 -B mesh33.py review
+            if [[ "$mode" == pairs33 ]]; then python3 -u -B pairs33.py prepare; fi
+          else
+            python3 -B bridge33.py vehicle33 sweepCase || bridge_status=$?
           fi
           docker run --rm -e TRIAL33="${{ needs.checks.outputs.mode }}" --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
-          python3 -B stencil33.py
-          if test -e vehicle33/bridge33.json; then python3 -c 'import json; assert json.load(open("vehicle33/bridge33.json"))["complete"]'; fi
+          if [[ "$mode" == pairs33 ]]; then
+            python3 -B pairs33.py review
+          else
+            python3 -B stencil33.py
+            test "$bridge_status" = 0
+            python3 -c 'import json,sys; a=json.load(open("vehicle33/assembly33.json")); b=json.load(open("vehicle33/bridge33.json")); sys.exit(0 if b["complete"] and a["meshSha256"]==b["meshSha256"] else 1)'
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -194,6 +204,12 @@ jobs:
             flusim/benchmark/vehicle33/assembly33.json
             flusim/benchmark/vehicle33/stencil33*.json
             flusim/benchmark/vehicle33/bridge33.json
+            flusim/benchmark/vehicle33/pairs33.json
+            flusim/benchmark/vehicle33/pairs/*/assembly33.json
+            flusim/benchmark/vehicle33/pairs/*/stencil33.json
+            flusim/benchmark/vehicle33/pairs/*/log.*
+            flusim/benchmark/vehicle33/pairs/*/status
+            flusim/benchmark/vehicle33/pairs/*/native33.*
             flusim/benchmark/vehicle33/before33.json
             flusim/benchmark/vehicle33/log.mesh
             flusim/benchmark/vehicle33/log.stencil

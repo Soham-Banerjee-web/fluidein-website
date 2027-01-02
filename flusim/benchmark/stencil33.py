@@ -5,7 +5,7 @@ import numpy as np
 from gate32 import require,read
 import mesh33
 
-def probe(root,trial=None):
+def probe(root,trial=None,pair=None):
     evidence=root if trial is None else trial
     q=read(root/'assembly33.json')
     require(q['nativeMeshOK'] and q['overlap']['complete'] and not any(q['faceWarnings'].values()),'Unqualified mesh')
@@ -19,7 +19,11 @@ def probe(root,trial=None):
     require(len(types)==q['cells'] and types.max()<=3,'Classification length or type mismatch')
     zone=np.full(q['cells'],-1,dtype=np.int32)
     stats={}
-    for j,name in enumerate(mesh33.PARTS):
+    parts=mesh33.PARTS if pair is None else ('hull',pair)
+    if pair is not None:
+        require(pair in mesh33.PARTS[1:] and q['design']=='isolated-pair','Not an isolated trial')
+    require(set(q['ranges'])==set(parts) and set(q['regions'])==set(parts),'Unexpected stencil regions')
+    for j,name in enumerate(parts):
         a,b=q['ranges'][name];zone[a:b]=j
         t=types[a:b].reshape(-1,q['regions'][name]['radialLayers'])
         r=dict(solved=int((t==0).sum()),receivers=int((t==1).sum()),holes=int((t==2).sum()),other=int((t==3).sum()),

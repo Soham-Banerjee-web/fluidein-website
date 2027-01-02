@@ -9,9 +9,11 @@ using namespace Foam;
 int main(int argc, char *argv[])
 {
     argList::noParallel();
+    argList::addBoolOption("tracePair", "Select diagnostic write index for static classification");
     #include "setRootCase.H"
     #include "createTime.H"
     #include "createMesh.H"
+    if (args.found("tracePair")) { ++runTime; }
     const cellCellStencilObject& stencil = Stencil::New(mesh);
     const auto& types=stencil.cellTypes();
     const auto& cells=stencil.cellStencil();

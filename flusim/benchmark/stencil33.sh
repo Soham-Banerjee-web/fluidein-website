@@ -20,7 +20,27 @@ EXE_LIBS = -loverset -ldynamicFvMesh -ldynamicMesh -lfiniteVolume -lmeshTools
 MAKE
 wmake
 cd /study/vehicle33
-if [[ "$TRIAL33" == weights33 ]]; then
+if [[ "$TRIAL33" == pairs33 ]]; then
+    for name in part_rudder part_elevator part_aileron_port part_aileron_starboard; do
+        (
+        cd "pairs/$name"
+        echo 'oversetInterpolation { method inverseDistance; searchBox (-1.26 -.43 -.30) (1.26 .43 .40); searchBoxDivisions (1260 430 350); }' >>system/fvSchemes
+        sed -i 's/endTime 0;/endTime 1;/' system/controlDict
+        mkdir -p 1
+        cp 0/zoneID 1/
+        rc=0
+        checkMesh -allGeometry -allTopology >log.mesh 2>&1 || rc=$?
+        if [[ "$rc" == 0 ]] && grep -q 'Mesh OK' log.mesh; then
+            timeout -k 15s 125s /tmp/stencilProbe33 -tracePair -debug-switch inverseDistance=3 > log.stencil 2>&1 || rc=$?
+        else
+            rc=1
+        fi
+        echo "$rc" >status
+        echo "PAIRS33 $name status $rc"
+        tail -15 log.stencil || tail -15 log.mesh
+        )
+    done
+elif [[ "$TRIAL33" == weights33 ]]; then
     cp system/fvSchemes /tmp/unaltered
     mkdir -p trials
     for name in tracking local volume; do

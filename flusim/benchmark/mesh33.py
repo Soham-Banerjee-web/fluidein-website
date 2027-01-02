@@ -79,9 +79,11 @@ def topology(f,nr,po=0,co=0):
     require(len(idx)==len(f)*(3*nr-1) and np.all(owner<neighbour),'Incorrect face count or ownership')
     return (faces[idx],owner[idx],neighbour[idx]),(f[:,::-1]*(nr+1)+po,base+co),(f*(nr+1)+po+nr,base+co+nr-1)
 
-def native(root,blocks):
+def native(root,blocks,pair=None):
+    parts=PARTS if pair is None else ('hull',pair)
+    require((pair is None or pair in PARTS[1:]) and tuple(blocks)==parts,'Invalid construction regions')
     path=root/'constant/polyMesh';path.mkdir(parents=True,exist_ok=True)
-    grouped={k:[] for k in ('fringe',*PARTS,'inlet','outlet','farField')}
+    grouped={k:[] for k in ('fringe',*parts,'inlet','outlet','farField')}
     po=co=0;internal=[];points=[];ranges={}
     for name,(x,f,q) in blocks.items():
         nr=x.shape[1]-1
@@ -154,14 +156,16 @@ def generate(case,root,design):
     (root/'assembly33.json').write_text(json.dumps(info,indent=2,allow_nan=False))
     print('ASSEMBLY33',design,count,budget,parts['hull'],flush=True)
 
-def review(root):
+def review(root,pair=None):
     p=root/'assembly33.json';q=json.loads(p.read_text());log=(root/'log.mesh').read_text()
+    if pair is not None:
+        require(pair in PARTS[1:] and q['design']=='isolated-pair' and tuple(q['regions'])==('hull',pair),'Wrong pair')
     def number(pattern):
         m=re.search(pattern,log,re.M)
         return int(m[1]) if m else None
     ok=('Mesh OK.' in log and re.search(r'(?m)^End\s*$',log) is not None and not re.search(r'Failed \d+ mesh checks|FOAM FATAL',log)
         and number(r'^\s*cells:\s*(\d+)')==q['cells']==number(r'^\s*hexahedra:\s*(\d+)')
-        and number(r'Number of regions:\s*(\d+)')==5)
+        and number(r'Number of regions:\s*(\d+)')==(5 if pair is None else 2))
     q['faceWarnings']=dict(concave=number(r'There are (\d+) faces with concave angles') or 0,
                            warped=number(r'There are (\d+) faces with ratio between projected and actual area') or 0)
     def metric(token):

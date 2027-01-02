@@ -44,6 +44,25 @@ def locate(verts,targets):
         # A centre on a shared face may have two valid geometric choices.
         _,first=np.unique(dest[ok],return_index=True);which=np.flatnonzero(ok)[first]
         hits[dest[which]]=cell[which];err[dest[which]]=error[which]
+    # Highly anisotropic cells may contain a point even if their centre
+    # is outside the nearest 96. Exhaust all boxes for the unresolved set.
+    # Do not accept a mere box hit or an unverified optimisation residual.
+    from scipy.optimize import least_squares
+    for k in np.flatnonzero(hits<0):
+        target=targets[k]
+        ids=np.flatnonzero(((target>=lo-1e-10)&(target<=hi+1e-10)).all(axis=1))
+        if not len(ids):continue
+        good,errors=inside(verts[ids],np.broadcast_to(target,(len(ids),3)))
+        if good.any():
+            j=np.flatnonzero(good)[0]
+            hits[k]=ids[j];err[k]=errors[j]
+            continue
+        for i in ids:
+            def residual(a):return shape(a[None])[0][0]@verts[i]-target
+            fit=least_squares(residual,np.full(3,.5),bounds=(0.,1.),ftol=1e-14,xtol=1e-14,gtol=1e-14)
+            jac=verts[i].T@shape(fit.x[None])[1][0]
+            if fit.success and abs(fit.fun).max()<1e-10 and np.linalg.det(jac)>0:
+                hits[k]=i;err[k]=abs(fit.fun).max();break
     return hits,err
 
 def assess(blocks):

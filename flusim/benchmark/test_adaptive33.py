@@ -4,7 +4,7 @@ import numpy as np
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import hull33,mesh33,donor33,controls33,review33,wall33,fixture20
+import hull33,mesh33,donor33,controls33,review33,wall33,bridge33
 
 class Tests(unittest.TestCase):
     def test_closed_manifold_and_orientation(self):
@@ -37,6 +37,22 @@ class Tests(unittest.TestCase):
         self.assertEqual(hits.tolist(),[0,0,-1,-1])
         self.assertLess(err[:2].max(),1e-10)
         self.assertFalse(donor33.inside(v[None,:]*0.,v[:1])[0][0])
+
+    def test_skinny_donor_outside_nearest_centres(self):
+        cube=donor33.UNIT.astype(float)
+        decoys=np.tile(cube*.01,(100,1,1))
+        decoys[:,:,0]+=np.linspace(.1,2.08,100)[:,None]
+        long=cube*[10.,.01,.01]
+        ids,errors=donor33.locate(np.concatenate([decoys,long[None]]),np.array([[.005,.005,.005]]))
+        self.assertEqual(ids.tolist(),[100])
+        self.assertLess(errors[0],1e-10)
+
+    def test_reciprocal_candidate_boxes(self):
+        cube=donor33.UNIT.astype(float)
+        boxes=np.array([cube,cube+2.])
+        np.testing.assert_allclose(bridge33.centre(boxes),[[.5]*3,[2.5]*3])
+        test=np.array([[.5,.4,.3],[1.3,1.3,1.3],[2.5,2.7,2.6]])
+        self.assertEqual(bridge33.candidates(boxes,test).tolist(),[True,False,True])
 
     def test_shell_column_pairing(self):
         v,f=hull33.ring_grid(2,3)
