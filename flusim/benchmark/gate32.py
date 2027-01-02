@@ -14,7 +14,7 @@ def read(p):
 
 def numerical(log,steps=STEPS,*,nonorthogonal=0):
     """Audit every pressure pass, including optional non-orthogonal corrections."""
-    require(nonorthogonal in (0,2),'Unsupported pressure configuration')
+    require(nonorthogonal in (0,2,5),'Unsupported pressure configuration')
     blocks=re.split(r'(?m)^Time = [^\n]+$',log)
     co=[float(x) for x in re.findall(r'Courant Number mean: .*?max:\s+(\S+)',log)]
     require(len(blocks)==steps+1 and len(co)>=steps and all(math.isfinite(x) for x in co),

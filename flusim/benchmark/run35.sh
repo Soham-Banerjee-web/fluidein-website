@@ -8,7 +8,7 @@ checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh
 grep -q 'Mesh OK\.' log.mesh
 case "$MODE35" in
  sweep|map) solver=moveDynamicMesh ;;
- flow|probe|fixed|deflected|stroke|repeat|quarter|corrected) solver=overPimpleDyMFoam ;;
+ flow|probe|fixed|deflected|stroke|repeat|quarter|corrected|extra) solver=overPimpleDyMFoam ;;
  *) exit 4 ;;
 esac
 "$solver" 2>&1 | tee log.solve

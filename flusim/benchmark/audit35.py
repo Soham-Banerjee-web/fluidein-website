@@ -162,7 +162,7 @@ def review(root,extended=False):
     kind=m['kind'];mode=m['mode']
     ref=read(Path('evidence34.json'))['neutral']['mesh']['meshSha256']
     require(m['rho']==1025 and abs(m['nu']-1.1609756097560977e-6)<1.e-17 and m['speed']==1.5,'Changed reference water')
-    require(m['parent']==ref and mode in ('sweep','flow','fixed','deflected','stroke','repeat','quarter','corrected') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
+    require(m['parent']==ref and mode in ('sweep','flow','fixed','deflected','stroke','repeat','quarter','corrected','extra') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
     verify_inputs(root,m)
     expected=plan(kind,mode,m['refine'])
     require(all(m[k]==v for k,v in expected.items()),'Motion prescription mismatch')
@@ -184,7 +184,7 @@ def review(root,extended=False):
     def follows(r):
         if r['maxErrorM']>1e-8:return False
         if mode=='fixed':return max(abs(r['minDeg']),abs(r['maxDeg']))<1e-8
-        if mode in ('quarter','corrected'):return r['reversals']==0 and 0<r['minDeg']<r['maxDeg'] and abs(r['maxDeg']-m['poses'][next(iter(m['poses']))]['amplitude'])<1e-9
+        if mode in ('quarter','corrected','extra'):return r['reversals']==0 and 0<r['minDeg']<r['maxDeg'] and abs(r['maxDeg']-m['poses'][next(iter(m['poses']))]['amplitude'])<1e-9
         if mode=='deflected':
             return min(abs(r['minDeg']),abs(r['maxDeg']))>=4.95 and r['maxDeg']-r['minDeg']>.03 and r['reversals']==0
         return r['reversals']>=2
@@ -215,7 +215,7 @@ def review(root,extended=False):
     test('geometricConservation',out['peakGCL']<=LIMITS['gcl'])
     if m['water']:
         flow=out['flow']={}
-        extra=2 if mode=='corrected' else 0
+        extra={'corrected':2,'extra':5}.get(mode,0)
         require(f'nNonOrthogonalCorrectors {extra};' in (root/'system/fvSolution').read_text(),'Wrong pressure setup')
         linear=flow['linear']=numerical(log,n,nonorthogonal=extra)
         if extended:

@@ -9,8 +9,8 @@ from grid35 import R,E,P,S,SETS,make
 def vec(x):return '('+' '.join(format(float(a),'.17g') for a in x)+')'
 
 def plan(kind,mode,refine=1):
-    require(kind in SETS and mode in ('sweep','flow','probe','map','fixed','deflected','stroke','repeat','quarter','corrected') and refine in (1,2,4),'Unrecognised commissioning case')
-    water=mode in ('flow','probe','fixed','deflected','stroke','repeat','quarter','corrected')
+    require(kind in SETS and mode in ('sweep','flow','probe','map','fixed','deflected','stroke','repeat','quarter','corrected','extra') and refine in (1,2,4),'Unrecognised commissioning case')
+    water=mode in ('flow','probe','fixed','deflected','stroke','repeat','quarter','corrected','extra')
     # Full, time-resolved extension for a sustained compute allocation.
     # It is never a substitute for the short startup or deflected tests.
     n=(27520 if mode=='stroke' else 32)*refine
@@ -33,7 +33,7 @@ def plan(kind,mode,refine=1):
             sign=-1 if name==E else 1
             pose[name]=dict(amplitude=-5.*sign,omega=2*math.pi/1.1,bias=5.*sign)
     steps=3 if mode in ('probe','map') else (2*n if mode=='repeat' else n)
-    if mode in ('quarter','corrected'):
+    if mode in ('quarter','corrected','extra'):
         require(kind in ('port','rudder','elevator'),'Isolated pressure test only')
         steps=n//4
     return dict(mode=mode,water=water,steps=steps,dt=period/n,period=period,poses=pose,refine=refine)
@@ -86,9 +86,10 @@ oversetInterpolationSuppressed {grad(p); surfaceIntegrate(phi);}
 }
 PIMPLE {momentumPredictor yes; nOuterCorrectors 1; nCorrectors 2; nNonOrthogonalCorrectors 0; correctPhi false; oversetAdjustPhi true;}
 """)
-    if mode=='corrected':
+    if mode in ('corrected','extra'):
+        passes=2 if mode=='corrected' else 5
         d=system/'fvSolution'
-        d.write_text(d.read_text().replace('nNonOrthogonalCorrectors 0;', 'nNonOrthogonalCorrectors 2;'))
+        d.write_text(d.read_text().replace('nNonOrthogonalCorrectors 0;', f'nNonOrthogonalCorrectors {passes};'))
     zid='nonuniform List<scalar> '+str(m['cells'])+'\n(\n'+''.join((str(i)+'\n')*(b-a) for i,(a,b) in enumerate(m['ranges'].values()))+')'
     for field,dim,init in [('U','0 1 -1','uniform '+speed),('p','0 2 -2','uniform 0'),('zoneID','0 0 0',zid)]:
         bc=''
