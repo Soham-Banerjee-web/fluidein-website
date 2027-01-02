@@ -681,6 +681,7 @@ jobs:
             /tmp/surface33 sweepCase/foil33.surface | tee sweepCase/log.exact
             docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd sweepCase; surfaceCheck -checkSelfIntersection constant/triSurface/hull.stl >log.rebuilt'
             tail -11 sweepCase/log.rebuilt
+            python3 -B foil33.py witnesses sweepCase
           fi
           cp -a sweepCase coreWork
           timeout -k 30s 1800s python3 -u -B conforming20.py generate sweepCase hybrid standard >sweepCase/log.alternativeGenerate 2>&1 || { rc=$?; tail -25 sweepCase/log.alternativeGenerate; exit "$rc"; }
