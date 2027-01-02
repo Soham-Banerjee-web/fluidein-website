@@ -20,7 +20,7 @@ def columns(file):
 
 def clock(m,a):
     n=m['steps'];idx=np.arange(1,n+1)
-    require(np.array_equal(a['step'],idx) and np.max(abs(a['t']-idx*m['dt']))<1.e-10 and
+    require(np.array_equal(a['step'],idx) and np.max(abs(a['t']-m.get('start',0.)-idx*m['dt']))<1.e-10 and
             np.max(abs(a['dt']-m['dt']))<1.e-10,'Missing, repeated or mistimed update')
     require(np.all(a['cells']==m['cells']) and np.all(a['calculated']+a['receivers']+a['holes']==m['cells'])
             and min(a['holes'])>0 and min(a['calculated'])>0,'Cell population mismatch')
@@ -30,7 +30,7 @@ def clock(m,a):
     require(a['changed'][0]==0 and np.all(a['receivers']>0),'Invalid first state or no receivers')
     for k in ['weightError','linearRms','co','meshCo','gcl','wallLeak','divL1','momDefect','momAbs','pJump','switchJump','uPeak']:
         require(np.all(a[k]>=0),'Invalid magnitude '+k)
-    return idx*m['dt']
+    return m.get('start',0.)+idx*m['dt']
 
 def positions(m,data,t):
     result={}
@@ -162,7 +162,7 @@ def review(root,extended=False):
     kind=m['kind'];mode=m['mode']
     ref=read(Path('evidence34.json'))['neutral']['mesh']['meshSha256']
     require(m['rho']==1025 and abs(m['nu']-1.1609756097560977e-6)<1.e-17 and m['speed']==1.5,'Changed reference water')
-    require(m['parent']==ref and mode in ('sweep','flow','fixed','deflected','stroke','repeat','quarter','corrected','extra') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
+    require(m['parent']==ref and mode in ('crossing','sweep','flow','fixed','deflected','stroke','repeat','quarter','corrected','extra') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
     verify_inputs(root,m)
     expected=plan(kind,mode,m['refine'])
     require(all(m[k]==v for k,v in expected.items()),'Motion prescription mismatch')
@@ -174,7 +174,7 @@ def review(root,extended=False):
     native(log,m,t,a)
     checks={}
     def test(tag,ok):checks[tag]=bool(ok)
-    out=dict(kind=kind,mode=mode,dt=m['dt'],steps=n,seconds=float(t[-1]),parent=m['parent'],digest=m['digest'],
+    out=dict(kind=kind,mode=mode,dt=m['dt'],steps=n,seconds=float(t[-1]-m.get('start',0.)),parent=m['parent'],digest=m['digest'],
              cells=m['cells'],limits=LIMITS,checks=checks,solverQualified=False,passed=False)
     out['diagnostics']=diagnostics(m,t,a)
     if extended or (root/'switches35.csv').exists():
@@ -183,6 +183,7 @@ def review(root,extended=False):
     out['motion']=positions(m,columns(root/'positions35.csv'),t)
     def follows(r):
         if r['maxErrorM']>1e-8:return False
+        if mode=='crossing':return r['minDeg']<-.1 and r['maxDeg']>.1
         if mode=='fixed':return max(abs(r['minDeg']),abs(r['maxDeg']))<1e-8
         if mode in ('quarter','corrected','extra'):return r['reversals']==0 and 0<r['minDeg']<r['maxDeg'] and abs(r['maxDeg']-m['poses'][next(iter(m['poses']))]['amplitude'])<1e-9
         if mode=='deflected':

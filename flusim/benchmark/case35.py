@@ -9,7 +9,7 @@ from grid35 import R,E,P,S,SETS,make
 def vec(x):return '('+' '.join(format(float(a),'.17g') for a in x)+')'
 
 def plan(kind,mode,refine=1):
-    require(kind in SETS and mode in ('sweep','flow','probe','map','fixed','deflected','stroke','repeat','quarter','corrected','extra') and refine in (1,2,4),'Unrecognised commissioning case')
+    require(kind in SETS and mode in ('crossing','sweep','flow','probe','map','fixed','deflected','stroke','repeat','quarter','corrected','extra') and refine in (1,2,4),'Unrecognised commissioning case')
     water=mode in ('flow','probe','fixed','deflected','stroke','repeat','quarter','corrected','extra')
     # Full, time-resolved extension for a sustained compute allocation.
     # It is never a substitute for the short startup or deflected tests.
@@ -36,11 +36,15 @@ def plan(kind,mode,refine=1):
     if mode in ('quarter','corrected','extra'):
         require(kind in ('port','rudder','elevator'),'Isolated pressure test only')
         steps=n//4
-    return dict(mode=mode,water=water,steps=steps,dt=period/n,period=period,poses=pose,refine=refine)
+    result=dict(mode=mode,water=water,steps=steps,dt=period/n,period=period,poses=pose,refine=refine)
+    if mode=='crossing':
+        require(kind in ('combined','reversal'),'Crossing test requires the four collars')
+        result.update(start=0.4125,steps=5*refine)
+    return result
 
 def configure(root,m,mode,refine=1):
     m.update(plan(m['kind'],mode,refine))
-    dt=m['dt'];end=dt*m['steps']
+    dt=m['dt'];start=m.get('start',0);end=start+dt*m['steps']
     constant=root/'constant';system=root/'system'
     speed=vec([-m['speed'],0,0])
     motion='';forces=''
@@ -61,7 +65,7 @@ multiSolidBodyMotionSolverCoeffs {
     write(constant/'turbulenceProperties','simulationType laminar;')
     app='overPimpleDyMFoam' if m['water'] else 'moveDynamicMesh'
     write(system/'controlDict',f"""application {app};
-startFrom startTime; startTime 0; stopAt endTime; endTime {end:.17g};
+startFrom startTime; startTime {start}; stopAt endTime; endTime {end:.17g};
 deltaT {dt:.17g}; adjustTimeStep no; writeControl timeStep; writeInterval {m['steps']};
 writePrecision 15; timePrecision 13; runTimeModifiable false;
 libs ("liboverset.so" "/study/libFlusim35.so");
@@ -102,7 +106,7 @@ PIMPLE {momentumPredictor yes; nOuterCorrectors 1; nCorrectors 2; nNonOrthogonal
                 elif k in ('inlet','outer'):b='fixedValue; value uniform '+speed
             elif k=='outlet' and field=='p':b='fixedValue; value uniform 0'
             bc+=k+' {type '+b+';}\n'
-        write(root/'0'/field,'dimensions ['+dim+' 0 0 0 0];\ninternalField '+init+';\nboundaryField {\n'+bc+'}','volVectorField' if field=='U' else 'volScalarField')
+        write(root/str(start)/field,'dimensions ['+dim+' 0 0 0 0];\ninternalField '+init+';\nboundaryField {\n'+bc+'}','volVectorField' if field=='U' else 'volScalarField')
     (root/'case35.json').write_text(json.dumps(m,indent=2,allow_nan=False))
     print('CASE35',m['kind'],mode,m['cells'],dt,end,m['digest'],flush=True)
 if __name__=='__main__':
