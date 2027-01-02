@@ -7,7 +7,7 @@ import hull33,mesh33
 from overset31 import write,seq
 
 R,E,P,S=mesh33.PARTS[1:]
-SETS={'rudder':(R,), 'elevator':(E,), 'aileron':(P,S),'combined':(R,E,P,S),'reversal':(R,E,P,S)}
+SETS={'rudder':(R,), 'elevator':(E,), 'port':(P,), 'starboard':(S,), 'aileron':(P,S),'combined':(R,E,P,S),'reversal':(R,E,P,S)}
 def load(path):
     q=read(path/'mesh.json')
     data=path/'blocks.npz'
@@ -25,11 +25,13 @@ def trim(block,q,kind):
     require(np.array_equal(f,g) and x.shape[1]==73,'Unexpected hull topology')
     # Keep the O-grid on the control-bearing section. Front and rear caps
     # are excluded. Rudder and elevator each use one half of the annulus.
-    low,high={'rudder':(14,110),'elevator':(14,110),'aileron':(68,150)}.get(kind,(14,150))
+    low,high={'rudder':(14,110),'elevator':(14,110),'port':(68,150),'starboard':(68,150),'aileron':(68,150)}.get(kind,(14,150))
     iv=v[f,0];mid=iv.mean(1);z=v[f,2].mean(1)
     use=(mid>low)&(mid<high)
     if kind=='rudder':use &= z>=h['panels']*.5
     if kind=='elevator':use &= z<=h['panels']*.5
+    if kind=='port':use &= v[f,1].mean(1)>=h['panels']*.5
+    if kind=='starboard':use &= v[f,1].mean(1)<=h['panels']*.5
     columns=np.flatnonzero(use)
     ids,inv=np.unique(f[use],return_inverse=True)
     sub=inv.reshape(-1,4).astype(np.int32)
