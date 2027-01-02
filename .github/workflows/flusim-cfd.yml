@@ -39,7 +39,7 @@ jobs:
           import json, os, re
           message=json.load(open(os.environ['GITHUB_EVENT_PATH']))['head_commit']['message']
           replay=re.search(r'\[audit32:(\d+)\]',message)
-          mode=('controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -51,7 +51,7 @@ jobs:
           PY
   walls33:
     needs: checks
-    if: contains(fromJSON('["walls33","all33","commission"]'), needs.checks.outputs.mode)
+    if: contains(fromJSON('["walls33","pilots33","all33","commission"]'), needs.checks.outputs.mode)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -98,7 +98,7 @@ jobs:
           if-no-files-found: error
   controls33:
     needs: checks
-    if: contains(fromJSON('["all33","controls33","commission"]'), needs.checks.outputs.mode)
+    if: contains(fromJSON('["all33","pilots33","controls33","commission"]'), needs.checks.outputs.mode)
     runs-on: ubuntu-24.04
     timeout-minutes: 39
     defaults:
@@ -139,8 +139,8 @@ jobs:
             flusim/benchmark/fin30/constant/dynamicMeshDict
             flusim/benchmark/fin30/log.*
             flusim/benchmark/fin30/postProcessing/
-            flusim/benchmark/fin30/0.*/cellMask
-            flusim/benchmark/fin30/0.*/interpolatedCells
+            flusim/benchmark/fin30/*/cellMask
+            flusim/benchmark/fin30/*/interpolatedCells
           retention-days: 7
           if-no-files-found: error
   fixed-fixtures:

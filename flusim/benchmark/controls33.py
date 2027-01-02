@@ -6,6 +6,7 @@ import surface20,frame32,gate32,mask32
 from gate32 import require
 TIME=.0032
 CO=.65
+TARGET=.54
 DT=4e-5
 CEILING=.0001
 PARTS=('part_elevator','part_aileron_port','part_aileron_starboard')
@@ -37,12 +38,12 @@ def prepare(root,step,angle):
     path.write_text(path.read_text().replace('axis (0 0 1);','axis '+frame32.vector(frame['axisLocal'])+';'))
     path=root/'system/controlDict'
     content=path.read_text()
-    content=re.sub('endTime [0-9.]+; deltaT [0-9.]+;',f'endTime {TIME}; deltaT {DT}; adjustTimeStep yes; maxCo {CO}; maxDeltaT {CEILING}; timePrecision 12;',content)
+    content=re.sub('endTime [0-9.]+; deltaT [0-9.]+;',f'endTime {TIME}; deltaT {DT}; adjustTimeStep yes; maxCo {TARGET}; maxDeltaT {CEILING}; timePrecision 12;',content)
     content=re.sub('writeControl timeStep; writeInterval [0-9]+;',f'writeControl adjustableRunTime; writeInterval {TIME};',content,count=1)
     require('adjustTimeStep yes;' in content and 'adjustableRunTime' in content,'Missing adaptive controls')
     path.write_text(content)
     p=root/'pilot.json';data=json.loads(p.read_text())
-    data.update(adaptive=True,steps=None,minimumSteps=32,stopTime=TIME,maxCo=CO,initialDt=DT,maxDt=CEILING,scope='Isolated moving control, laminar startup. No assembled or hydrodynamic qualification.')
+    data.update(adaptive=True,steps=None,minimumSteps=32,stopTime=TIME,maxCo=CO,controllerTarget=TARGET,initialDt=DT,maxDt=CEILING,scope='Isolated moving control, laminar startup. No assembled or hydrodynamic qualification.')
     p.write_text(json.dumps(data,indent=2,allow_nan=False))
 
 def clock(log,target):
@@ -55,7 +56,7 @@ def clock(log,target):
     # OpenFOAM reports Co for the previous dt before selecting each new dt.
     # Use the known previous interval after startup.
     est=co[-len(dt)+1:]*dt[1:]/dt[:-1]
-    require(est.max()<=CO*1.01,'Courant control ineffective')
+    require(est.max()<=CO,'Courant control ineffective')
     return times,dict(minDt=float(dt.min()),maxDt=float(dt.max()),reportedPeakCo=float(co.max()),predictedPeakCoAfterStartup=float(est.max()),steps=len(dt))
 
 def audit(root):
@@ -72,8 +73,9 @@ def audit(root):
     dims=p['frame']['shape'];bg=p['backgroundCells']
     require(np.prod(dims)==bg and p['cells']-bg==11664,'Grid ordering changed')
     rows=[]
+    folders={float(q.name):q for q in root.iterdir() if q.is_dir() and re.fullmatch(r'[0-9.eE+-]+',q.name)}
     for (c,i,h),t in zip(zip(*series),times):
-        folder=root/format(t,'.12g')
+        folder=folders[t]
         mask,flags=[mask32.field(folder/k,p['cells']) for k in ['cellMask','interpolatedCells']]
         r=mask32.compare(mask,flags,dims,[c,i,h])
         r.update(time=float(t),countsOK=bool(c+i+h==p['cells'] and c>.6*bg and i>0 and 0<h<.3*bg))

@@ -4,6 +4,7 @@ import json,sys,math,os,hashlib
 import numpy as np
 import channel25,wall25
 from gate32 import require
+ITER=9000
 cases=[('resolved',.5),('spalding',10),('spalding',30),('spalding',50),('log',30),('log',50)]
 
 def prepare(case,ref,mode,target):
@@ -26,11 +27,14 @@ functions
     }
 }
 ''')
+    f.write_text(f.read_text().replace('1500;',str(ITER)+';'))
     if mode=='resolved':
+        k=case/'0/k'
+        k.write_text(k.read_text().replace('type kqRWallFunction; value uniform .001;', 'type fixedValue; value uniform 0;'))
         f=case/'0/nut'
         f.write_text(f.read_text().replace('nutUSpaldingWallFunction','nutLowReWallFunction'))
     f=case/'channel25.json'
-    q=json.loads(f.read_text());q.update(mode=mode,source=wall25.screen(ref),wallResolved=(mode=='resolved'))
+    q=json.loads(f.read_text());q.update(mode=mode,iterations=ITER,finalCorrectorHistory=True,source=wall25.screen(ref),wallResolved=(mode=='resolved'))
     f.write_text(json.dumps(q,indent=2,allow_nan=False))
 
 def vectors(f):
@@ -45,7 +49,7 @@ def measure(case):
     q=json.loads((case/'channel25.json').read_text())
     path=next((case/'postProcessing/measured').rglob('yPlus.dat'))
     data=[line.split() for line in path.read_text().splitlines() if line.strip() and not line.startswith('#')]
-    last=next(r for r in reversed(data) if float(r[0])==1500 and r[1]=='walls')
+    last=next(r for r in reversed(data) if float(r[0])==ITER and r[1]=='walls')
     yp=list(map(float,last[2:5]))
     require(len(yp)==3 and all(np.isfinite(v) and v>0 for v in yp),'No measured y+')
     C=vectors(case/'1500/C');U=vectors(case/'1500/U')

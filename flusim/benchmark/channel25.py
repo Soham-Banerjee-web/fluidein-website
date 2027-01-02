@@ -46,13 +46,18 @@ def report(case):
     p=case/'channel25.json';q=json.loads(p.read_text());d,nu,ut,bulk=reference(Path(q['reference']))
     log=(case/'log.simpleFoam').read_text()
     grads=[float(x) for x in re.findall(r'pressure gradient\s*=\s*([-+0-9.eE]+)',log,re.I)]
+    if q.get('finalCorrectorHistory'):
+        # meanVelocityForce reports the predictor and final correction separately.
+        blocks=re.split(r'(?m)^Time = [^\n]+$',log)[1:]
+        assert len(blocks)==q['iterations'],'Missing channel iteration'
+        grads=[float(re.findall(r'pressure gradient\s*=\s*([-+0-9.eE]+)',b,re.I)[-1]) for b in blocks]
     assert len(grads)>100 and 'End' in log and all(math.isfinite(x) for x in grads[-100:]),'Incomplete pressure-gradient history'
     g=np.mean(grads[-50:]);assert g>0
     drift=float(np.ptp(grads[-100:])/g);us=math.sqrt(g)
     def vector(f):
         txt=f.read_text();m=re.search(r'internalField\s+nonuniform\s+List<vector>\s+(\d+)\s*\((.*?)\)\s*;',txt,re.S)
         assert m,'Missing vector field';a=np.array([list(map(float,x.split())) for x in re.findall(r'\(([^()]*)\)',m[2])]);assert len(a)==int(m[1]);return a
-    latest=case/'1500';C=vector(latest/'C');U=vector(latest/'U')
+    latest=case/str(q.get('iterations',1500));C=vector(latest/'C');U=vector(latest/'U')
     assert len(U)==len(C)==q['expectedCells']
     y=np.minimum(C[:,1],2-C[:,1]);truth=np.interp(y,d[:,0],d[:,2])*ut
     err=float(np.sqrt(np.mean(((U[:,0]-truth)/bulk)**2)));shear=abs(us**2/ut**2-1)
