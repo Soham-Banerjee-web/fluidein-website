@@ -42,6 +42,11 @@ jobs:
           bash -n build35.sh
           bash -n run35.sh
           python3 -B test_adaptive35.py
+          bash -n build36.sh
+          bash -n run36.sh
+          python3 -B test_adaptive36.py
+          g++ -std=c++17 -O2 -Wall -Wextra -pedantic test_harmonic36.cpp -o /tmp/check36
+          /tmp/check36
           python3 -B verify34.py
           bash -n stencil33.sh
           python3 -m py_compile accuracy34.py motioncheck34.py pose34.py standOff34.py proof34.py patch34.py layers34.py compare34.py collar34.py trace34.py elevator34.py margin33.py pairs33.py focus33.py bridge33.py represent33.py stencil33.py
@@ -56,7 +61,7 @@ jobs:
           if '[commission35' in message and not long:raise ValueError('Specify the full-stroke evidence run')
           poses=re.search(r'\[poses34:(\d+):(\d+)(?::(0|-?0\.092|-?5))?\]',message)
           if '[poses34' in message and not poses:raise ValueError('Use [poses34:standardRun:neutralRun]')
-          mode=('build36' if '[build36]' in message else 'pilot36' if '[pilot36]' in message else 'diagnostics35' if '[diagnostics35]' in message else 'suite35' if '[suite35]' in message else 'build35' if '[build35]' in message else 'freeze35' if '[freeze35]' in message else 'poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('build36' if '[build36]' in message else 'diagnostics35' if '[diagnostics35]' in message else 'suite35' if '[suite35]' in message else 'build35' if '[build35]' in message else 'freeze35' if '[freeze35]' in message else 'poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -435,69 +440,6 @@ jobs:
             flusim/benchmark/upstream36.sha256
           if-no-files-found: error
           retention-days: 7
-  pilot36:
-    needs: checks
-    if: needs.checks.outputs.mode == 'pilot36'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 345
-    defaults:
-      run:
-        working-directory: flusim/benchmark
-    strategy:
-      fail-fast: false
-      max-parallel: 14
-      matrix:
-        include: [{"part":"port","stage":"ramp"},{"part":"port","stage":"conserve"},{"part":"rudder","stage":"ramp"},{"part":"rudder","stage":"conserve"},{"part":"elevator","stage":"ramp"},{"part":"elevator","stage":"conserve"}]
-    env:
-      MODE35: ${{ matrix.stage }}
-      PART35: ${{ matrix.part }}
-      OPENBLAS_NUM_THREADS: 1
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: flusim/benchmark
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: neutral35
-          github-token: ${{ github.token }}
-          run-id: 53297928254
-          path: flusim/benchmark/frozen35
-      - uses: actions/download-artifact@v4
-        with:
-          name: solver36
-          github-token: ${{ github.token }}
-          run-id: 53343214837
-          path: flusim/benchmark
-      - name: Build local commissioning domain and hinge motion
-        run: |
-          python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
-          chmod +x flusimFoam36
-          python3 -B case36.py "$PART35" "$MODE35"
-      - name: Run OpenFOAM with live coverage and flux monitors
-        run: |
-          docker run --rm -e MODE35 --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb run36.sh
-      - name: Review every completed time index
-        if: always()
-        run: |
-          python3 -u -B audit36.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: result36-${{ matrix.part }}-${{ matrix.stage }}
-          retention-days: 7
-          if-no-files-found: error
-          path: |
-            flusim/benchmark/moving35/*.json
-            flusim/benchmark/moving35/*.csv
-            flusim/benchmark/moving35/*.npz
-            flusim/benchmark/moving35/log.*
-            flusim/benchmark/moving35/system/
-            flusim/benchmark/moving35/0/U
-            flusim/benchmark/moving35/0/p
-            flusim/benchmark/moving35/constant/*36.dat
-            flusim/benchmark/moving35/constant/dynamicMeshDict
-            flusim/benchmark/moving35/postProcessing/
   instrument35:
     needs: checks
     if: contains(fromJSON('["build35","suite35","commission","diagnostics35"]'), needs.checks.outputs.mode)

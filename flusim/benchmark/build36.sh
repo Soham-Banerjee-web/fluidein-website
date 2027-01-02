@@ -25,7 +25,8 @@ test "$(grep -c 'phi = phiHbyA - pEqn.flux();' pEqn.H)" = 1
 # independent force balance. Keep the pressure-equation face flux unchanged.
 sed -i '/phi = phiHbyA - pEqn.flux();/c\        #include "projection36.H"' pEqn.H
 sed -i 's|rAU\*fvc::reconstruct((pEqn.flux())/rAUf)|rAU*fvc::grad(p)|' pEqn.H
-cp /study/projection36.H /study/fixed36.H .
+cp /study/projection36.H /study/fixed36.H /study/constraint36.H /study/harmonic36.H .
+sed -i '/#include "fvCFD.H"/a\#include "harmonic36.H"' overPimpleDyMFoam.C
 test "$(grep -c 'runTime.write();' overPimpleDyMFoam.C)" = 1
 sed -i '/runTime.write();/i\        #include "fixed36.H"' overPimpleDyMFoam.C
 grep -q 'rAU\*fvc::grad(p)' pEqn.H

@@ -48,4 +48,8 @@
     Info << "PROJECTION36 " << runTime.timeIndex() << " " << runTime.value()
          << " " << gAverage(U.boundaryField()[inlet36]).x()
          << " " << delta36 << " " << scale36 << " " << closure36 << endl;
+    if (pimple.dict().getOrDefault<bool>("hullConstraint36",false))
+    {
+        #include "constraint36.H"
+    }
 }
