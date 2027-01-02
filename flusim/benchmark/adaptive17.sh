@@ -114,6 +114,11 @@ elif [[ "$RUN" == steady17-time20-* ]]; then
   timeout 14400 mpirun --oversubscribe -np 4 pimpleFoam -parallel > log.pimple20 2>&1
 elif [[ "$RUN" == steady17-import20-* ]]; then
   command -v gmshToFoam
+  if [[ "$RUN" == *24* ]]; then
+    foamDictionary system/controlDict -entry writeFormat -set ascii
+    foamDictionary system/controlDict -entry writePrecision -set 17
+    foamDictionary system/controlDict -entry writeCompression -set off
+  fi
   if [[ "$RUN" != *structured* ]]; then
     surfaceCheck -checkSelfIntersection constant/triSurface/assembly.stl > log.surfaceCheck 2>&1
     grep -q "Surface is closed" log.surfaceCheck

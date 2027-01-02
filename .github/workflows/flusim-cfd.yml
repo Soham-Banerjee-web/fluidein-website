@@ -140,7 +140,7 @@ jobs:
             tetgen-160) MESH24_TETGEN=/tmp/tetgen160 python3 -B conforming20.py generate sweepCase hybrid standard > sweepCase/log.alternativeGenerate 2>&1 ;;
             gmsh-4141) MESH24_BACKEND=gmsh .gmsh-venv/bin/python -B conforming20.py generate sweepCase hybrid standard > sweepCase/log.alternativeGenerate 2>&1 ;;
           esac
-          RUN=steady17-import20-hybrid bash docker13.sh
+          RUN=steady17-import20-hybrid24 bash docker13.sh
           python3 -B conforming20.py patch sweepCase
           RUN=steady17-check24-hybrid bash docker13.sh
           python3 -B conforming20.py seal sweepCase
