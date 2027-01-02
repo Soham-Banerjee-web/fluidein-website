@@ -22,7 +22,7 @@ def rebuild(case,ds=.014):
     inside=np.mgrid[0:1:ds,-.06:.06:ds].reshape(2,-1).T
     inside=inside[(inside@hull[:,:2].T+hull[:,2]).max(1)<-.64*ds]
     cap=np.vstack([ring,inside]);cells=Delaunay(cap).simplices
-    layers=math.ceil(.5/ds)
+    layers=32  # Dyadic stations are exactly representable in float32.
     p=[(x,y,z) for z in np.linspace(-.25,.25,layers+1) for x,y in ring]
     f=[]
     for i in range(layers):
@@ -36,8 +36,13 @@ def rebuild(case,ds=.014):
             a,b,c=cap[q]
             if abs(np.linalg.det(np.stack([b-a,c-a])))>1e-14:f.append(tuple(ids[j] for j in q))
     f=surface20.orient(p,f)[0]
-    for name in ['hull','assembly']:surface20.write(tri/(name+'.stl'),p,f)
+    # As for the general remesher, retain assembly.stl as the source surface.
+    surface20.write(tri/'hull.stl',p,f)
     p,f,_=surface20.read(tri/'hull.stl')
+    with (case/'foil33.surface').open('w') as out:
+        print(len(p),len(f),file=out)
+        for v in p:print(*v,file=out)
+        for v in f:print(*v,file=out)
     def volume(pts,fac):
         a,b,c=np.asarray(pts)[np.array(fac)].transpose(1,0,2)
         return float(np.einsum('ij,ij->',np.cross(a,b),c)/6)

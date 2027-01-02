@@ -584,7 +584,14 @@ jobs:
           python3 -m pip install --user --break-system-packages gmsh==4.14.1 numpy==2.2.6 scipy==1.15.3
           python3 -B adaptive17.py make aligned-double
           python3 -B fixture20.py sweepCase foil
-          if [[ "$GMSH33_FOIL" == 1 ]]; then python3 -B foil33.py sweepCase; fi
+          if [[ "$GMSH33_FOIL" == 1 ]]; then
+            sudo apt-get install -y --no-install-recommends libcgal-dev
+            python3 -B foil33.py sweepCase
+            g++ -O1 -std=c++17 surface33.cpp -lgmp -lmpfr -o /tmp/surface33
+            /tmp/surface33 sweepCase/foil33.surface | tee sweepCase/log.exact
+            docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd sweepCase; surfaceCheck -checkSelfIntersection constant/triSurface/hull.stl >log.rebuilt'
+            tail -11 sweepCase/log.rebuilt
+          fi
           cp -a sweepCase coreWork
           timeout -k 30s 1800s python3 -u -B conforming20.py generate sweepCase hybrid standard >sweepCase/log.alternativeGenerate 2>&1 || { rc=$?; tail -25 sweepCase/log.alternativeGenerate; exit "$rc"; }
       - name: Compare both native mesh reports without releasing a vehicle mesh
@@ -602,6 +609,10 @@ jobs:
           python3 -B conforming20.py patch sweepCase
           RUN=steady17-check24-hybrid bash docker13.sh || rc=$?
           python3 -B split32.py
+          if [[ "$GMSH33_FOIL" == 1 ]]; then
+            grep -q "Surface is not self-intersecting" sweepCase/log.rebuilt
+            grep -q "self-intersection 0" sweepCase/log.exact
+          fi
           test "$rc" = 0
           python3 -B conforming20.py seal sweepCase
       - uses: actions/upload-artifact@v4
