@@ -42,7 +42,7 @@ jobs:
           import json, os, re
           message=json.load(open(os.environ['GITHUB_EVENT_PATH']))['head_commit']['message']
           replay=re.search(r'\[audit32:(\d+)\]',message)
-          mode=('replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -97,10 +97,10 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Preserve standard benchmark grid for the isolated native stencil check
-        if: success() && matrix.design == 'standard' && needs.checks.outputs.mode == 'replay33'
+        if: success() && matrix.design == 'standard' && contains(fromJSON('["replay33","all33","commission"]'), needs.checks.outputs.mode)
         run: tar -cf /tmp/standard33.tar vehicle33/constant/polyMesh vehicle33/0 vehicle33/system vehicle33/assembly33.json
       - uses: actions/upload-artifact@v4
-        if: success() && matrix.design == 'standard' && needs.checks.outputs.mode == 'replay33'
+        if: success() && matrix.design == 'standard' && contains(fromJSON('["replay33","all33","commission"]'), needs.checks.outputs.mode)
         with:
           name: standard33-grid
           path: /tmp/standard33.tar
@@ -109,7 +109,10 @@ jobs:
           compression-level: 1
   stencil33:
     needs: [checks, mesh33]
-    if: needs.checks.outputs.mode == 'replay33' && needs.mesh33.result == 'success'
+    if: >-
+      always() && needs.checks.result == 'success' &&
+      (needs.checks.outputs.mode == 'weights33' ||
+       (contains(fromJSON('["replay33","all33","commission"]'), needs.checks.outputs.mode) && needs.mesh33.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     defaults:
@@ -123,12 +126,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: standard33-grid
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.checks.outputs.mode == 'weights33' && '53282148322' || github.run_id }}
           path: /tmp
       - name: Build OpenFOAM donor map without advancing a flow solution
         run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
           tar -xf /tmp/standard33.tar
-          docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
+          docker run --rm -e TRIAL33="${{ needs.checks.outputs.mode }}" --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
           python3 -B stencil33.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -139,6 +144,8 @@ jobs:
             flusim/benchmark/vehicle33/stencil33.json
             flusim/benchmark/vehicle33/log.stencil
             flusim/benchmark/vehicle33/native33.*
+            flusim/benchmark/vehicle33/comparison33.json
+            flusim/benchmark/vehicle33/trials/
           retention-days: 7
   walls33:
     needs: checks
@@ -798,8 +805,9 @@ jobs:
       needs.structured-components.result == 'success' && needs.fixed-fixtures.result == 'success' &&
       needs.native-overset.result == 'success' && needs.fin-pilot.result == 'success' &&
       needs.junction32.result == 'success' && needs.overlap-review.result == 'success' &&
-      needs.walls33.result == 'success' && needs.controls33.result == 'success' && needs.mesh33.result == 'success' && needs.review33.result == 'success'
-    needs: [checks, walls33, controls33, mesh33, review33, isolated-review, structured-components, fixed-fixtures, native-overset, fin-pilot, junction32, overlap-review]
+      needs.walls33.result == 'success' && needs.controls33.result == 'success' && needs.mesh33.result == 'success' && needs.review33.result == 'success' &&
+      needs.stencil33.result == 'success'
+    needs: [checks, walls33, controls33, mesh33, review33, stencil33, isolated-review, structured-components, fixed-fixtures, native-overset, fin-pilot, junction32, overlap-review]
     runs-on: ubuntu-24.04
     defaults:
       run:

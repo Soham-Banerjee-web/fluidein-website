@@ -20,6 +20,30 @@ EXE_LIBS = -loverset -ldynamicFvMesh -ldynamicMesh -lfiniteVolume -lmeshTools
 MAKE
 wmake
 cd /study/vehicle33
-echo 'oversetInterpolation { method inverseDistance; searchBoxDivisions (320 192 192); }' >>system/fvSchemes
-/tmp/stencilProbe33 2>&1 | tee log.stencil
-
+if [[ "$TRIAL33" == weights33 ]]; then
+    cp system/fvSchemes /tmp/unaltered
+    mkdir -p trials
+    for name in local tracking volume; do
+        case "$name" in
+            local) opt='method inverseDistance; searchBox (-1.26 -.43 -.30) (1.26 .43 .40); searchBoxDivisions (1260 430 350);' ;;
+            tracking) opt='method trackingInverseDistance; searchBox (-1.26 -.43 -.30) (1.26 .43 .40); searchBoxDivisions ((1260 430 350) (1260 430 350) (1260 430 350) (1260 430 350) (1260 430 350));' ;;
+            volume) opt='method cellVolumeWeight;' ;;
+        esac
+        mkdir -p "trials/$name"
+        cp /tmp/unaltered system/fvSchemes
+        echo "oversetInterpolation { $opt }" >>system/fvSchemes
+        cp system/fvSchemes "trials/$name/"
+        rc=0
+        timeout -k 15s 150s /tmp/stencilProbe33 > "trials/$name/log.stencil" 2>&1 || rc=$?
+        echo "$rc" >"trials/$name/status"
+        echo "TRIAL33 $name status $rc"
+        tail -22 "trials/$name/log.stencil"
+        for p in native33.mask native33.donors; do
+            if test -f "$p"; then mv "$p" "trials/$name/"; fi
+        done
+    done
+    cp /tmp/unaltered system/fvSchemes
+else
+    echo 'oversetInterpolation { method inverseDistance; searchBoxDivisions (320 192 192); }' >>system/fvSchemes
+    /tmp/stencilProbe33 2>&1 | tee log.stencil
+fi

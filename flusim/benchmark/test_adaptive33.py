@@ -97,4 +97,31 @@ class Tests(unittest.TestCase):
         q['cases']=rows[:-1]
         with self.assertRaises(ValueError):review33.channel(q,'0550')
 
+    def test_native_weights_and_holes(self):
+        import hashlib,stencil33
+        with TemporaryDirectory() as d:
+            root=Path(d);path=root/'constant/polyMesh';path.mkdir(parents=True)
+            digest=hashlib.sha256()
+            for name in ['boundary','cellZones','faces','neighbour','owner','points']:
+                (path/name).write_bytes(name.encode());digest.update(name.encode())
+            q=dict(nativeMeshOK=True,overlap=dict(complete=True),faceWarnings={'warped':0,'concave':0},
+                   meshSha256=digest.hexdigest(),cells=50,regions={},ranges={})
+            for j,name in enumerate(mesh33.PARTS):
+                q['ranges'][name]=[10*j,10*j+10]
+                q['regions'][name]={'radialLayers':10}
+            (root/'assembly33.json').write_text(json.dumps(q))
+            mask=np.zeros(50,dtype=np.uint8);mask[4]=2;mask[[3,5,19,29,39,49]]=1
+            mask.tofile(root/'native33.mask')
+            good='3 12 1\n5 15 1\n19 1 1\n29 2 1\n39 6 1\n49 8 1\n'
+            p=root/'native33.donors';p.write_text(good)
+            stencil33.probe(root)
+            for damaged in (good.replace('3 12 1','3 12 0.8'),good.replace('19 1 1','19 4 1'),
+                            good.replace('5 15 1','5 19 1'),good.replace('39 6 1','39 6 nan'),
+                            good.replace('3 12 1','3 12 -0.3 13 1.3'),good[7:]):
+                p.write_text(damaged)
+                with self.assertRaises(ValueError):stencil33.probe(root)
+            p.write_text(good)
+            (path/'points').write_bytes(b'changed')
+            with self.assertRaises(ValueError):stencil33.probe(root)
+
 if __name__=='__main__':unittest.main()

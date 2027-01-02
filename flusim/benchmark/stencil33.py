@@ -5,7 +5,8 @@ import numpy as np
 from gate32 import require,read
 import mesh33
 
-def probe(root):
+def probe(root,trial=None):
+    evidence=root if trial is None else trial
     q=read(root/'assembly33.json')
     require(q['nativeMeshOK'] and q['overlap']['complete'] and not any(q['faceWarnings'].values()),'Unqualified mesh')
     digest=hashlib.sha256()
@@ -14,7 +15,7 @@ def probe(root):
         with p.open('rb') as f:
             for chunk in iter(lambda:f.read(1<<20),b''):digest.update(chunk)
     require(digest.hexdigest()==q['meshSha256'],'Mesh changed before probe')
-    types=np.fromfile(root/'native33.mask',dtype=np.uint8)
+    types=np.fromfile(evidence/'native33.mask',dtype=np.uint8)
     require(len(types)==q['cells'] and types.max()<=3,'Classification length or type mismatch')
     zone=np.full(q['cells'],-1,dtype=np.int32)
     stats={}
@@ -31,7 +32,7 @@ def probe(root):
     require(zone.min()==0,'Zones incomplete')
     seen=np.zeros(len(types),dtype=bool);peak=0.;rows=0
     bad=dict(empty=0,negativeWeight=0,sumError=0,holeDonor=0,onlyInterpolatedDonors=0,noCrossZoneDonor=0)
-    with (root/'native33.donors').open() as data:
+    with (evidence/'native33.donors').open() as data:
         for line in data:
             parts=line.split();i=int(parts[0])
             require(len(parts)%2==1 and 0<=i<len(types) and types[i]==1 and not seen[i],'Invalid receiver')
@@ -52,7 +53,24 @@ def probe(root):
     report=dict(meshSha256=q['meshSha256'],passed=bool(ok),zones=stats,violations=bad,
                 evaluatedReceivers=rows,maxPartitionError=peak,solverQualified=False,
                 scope='Native cell classification and weights at rest. No motion, pressure solve or conservation result.')
-    (root/'stencil33.json').write_text(json.dumps(report,indent=2,allow_nan=False))
+    (evidence/'stencil33.json').write_text(json.dumps(report,indent=2,allow_nan=False))
     print('STENCIL33',report)
     require(ok,'Unqualified native interpolation')
-if __name__=='__main__':probe(Path('vehicle33'))
+def trials(root):
+    result={}
+    for name in ['local','tracking','volume']:
+        folder=root/'trials'/name
+        try:
+            require((folder/'status').read_text().strip()=='0','Native probe execution failed')
+            probe(root,folder)
+            result[name]=dict(passed=True)
+        except (ValueError,OSError) as e:
+            result[name]=dict(passed=False,error=str(e))
+    print('TRIAL33',result)
+    (root/'comparison33.json').write_text(json.dumps(result,indent=2))
+    require(any(r['passed'] for r in result.values()),'No qualified interpolation trial')
+
+if __name__=='__main__':
+    root=Path('vehicle33')
+    if (root/'trials').is_dir():trials(root)
+    else:probe(root)
