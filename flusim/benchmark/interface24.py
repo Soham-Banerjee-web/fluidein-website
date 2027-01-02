@@ -1,6 +1,7 @@
 """Gmsh locked PLC: same prism interface as TetGen, no CAD reparametrisation."""
 def generate(case,points,faces,limit):
-    import gmsh
+    import gmsh,os,json,time
+    start=time.monotonic()
     gmsh.initialize()
     try:
         gmsh.model.add('locked-prism-interface')
@@ -15,6 +16,19 @@ def generate(case,points,faces,limit):
         loops=[geo.addSurfaceLoop([groups[m] for m in (1,2,3)])]+[geo.addSurfaceLoop([groups[m]]) for m in groups if m>=4]
         volume=geo.addVolume(loops,100);geo.synchronize()
         for k,v in {'Mesh.Algorithm3D':1,'Mesh.Optimize':1,'Mesh.MeshOnlyEmpty':1,'Mesh.MeshSizeMin':.006,'Mesh.MeshSizeMax':.38,'General.NumThreads':4}.items():gmsh.option.setNumber(k,v)
+        variant=os.environ.get('GMSH31','baseline')
+        if variant!='baseline':
+            alg={'limited':1,'hxt':10}[variant]
+            for key,value in {'Mesh.Algorithm3D':alg,'Mesh.MaxIterDelaunay3D':100000,
+                              'Mesh.MeshSizeExtendFromBoundary':0,'Mesh.MeshSizeFromPoints':0,
+                              'Mesh.MeshSizeFromCurvature':0,'Mesh.Renumber':0,
+                              'General.NumThreads':2}.items():gmsh.option.setNumber(key,value)
+        report={'backend':variant,'inputVertices':len(points),'inputFaces':len(faces),
+                'status':'generating','fullVehicle':False}
+        def save():
+            report['elapsedSeconds']=time.monotonic()-start
+            (case/'gmsh31.json').write_text(json.dumps(report,indent=2))
+        save()
         gmsh.model.mesh.generate(3)
         types,_,nn=gmsh.model.mesh.getElements(3,volume)
         if list(types)!=[4]:raise ValueError('No pure tetra volume')
@@ -28,7 +42,12 @@ def generate(case,points,faces,limit):
             bb.extend((tuple(map(int,nn[0][i:i+3])),m) for i in range(0,len(nn[0]),3))
         expected={(m,tuple(sorted(i+1 for i in f))) for f,m in faces}
         actual={(m,tuple(sorted(f))) for f,m in bb}
-        if expected!=actual or any(i not in pp or max(abs(a-b) for a,b in zip(p,pp[i]))>1e-9 for i,p in enumerate(points,1)):raise ValueError('Gmsh changed locked PLC; interface rejected')
+        moved=sum(i not in pp or max(abs(a-b) for a,b in zip(p,pp[i]))>1e-9 for i,p in enumerate(points,1))
+        exact=(expected==actual and len(bb)==len(faces)==len(expected) and moved==0)
+        report.update(changedVertices=moved,missingFaces=len(expected-actual),newFaces=len(actual-expected),
+                      volumeTets=len(tt),boundaryCount=len(bb),exactBoundary=exact,status='generated')
+        save()
+        if not exact:raise ValueError('Gmsh changed locked PLC; interface rejected')
         if not tt:raise ValueError('Empty core')
         return pp,tt,bb
     finally:gmsh.finalize()
