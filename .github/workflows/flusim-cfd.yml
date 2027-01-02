@@ -11,6 +11,7 @@ jobs:
       mode: ${{ steps.route.outputs.mode }}
       replay: ${{ steps.route.outputs.replay }}
       base34: ${{ steps.route.outputs.base34 }}
+      angles: ${{ steps.route.outputs.angles }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -36,7 +37,7 @@ jobs:
           python3 -B test_adaptive33.py
           python3 -B test_adaptive34.py
           bash -n stencil33.sh
-          python3 -m py_compile pose34.py standOff34.py proof34.py patch34.py layers34.py compare34.py collar34.py trace34.py elevator34.py margin33.py pairs33.py focus33.py bridge33.py represent33.py stencil33.py
+          python3 -m py_compile accuracy34.py motioncheck34.py pose34.py standOff34.py proof34.py patch34.py layers34.py compare34.py collar34.py trace34.py elevator34.py margin33.py pairs33.py focus33.py bridge33.py represent33.py stencil33.py
       - name: Isolate mesh diagnostics from full commissioning
         id: route
         run: |
@@ -44,9 +45,9 @@ jobs:
           import json, os, re
           message=json.load(open(os.environ['GITHUB_EVENT_PATH']))['head_commit']['message']
           replay=re.search(r'\[audit32:(\d+)\]',message)
-          poses=re.search(r'\[poses34:(\d+):(\d+)\]',message)
+          poses=re.search(r'\[poses34:(\d+):(\d+)(?::(-?0\.092|-?5))?\]',message)
           if '[poses34' in message and not poses:raise ValueError('Use [poses34:standardRun:neutralRun]')
-          mode=('poses34' if poses else 'probe34' if '[probe34]' in message else 'adaptive34' if '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -54,6 +55,8 @@ jobs:
           if mode=='audit' and not replay:raise ValueError('Missing run ID')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               print('mode='+mode,file=f)
+              angles=[poses.group(3)] if poses and poses.group(3) else ['-0.092','0.092','-5','5']
+              print('angles='+json.dumps(angles),file=f)
               print('base34='+(poses.group(1) if poses else os.environ['GITHUB_RUN_ID']),file=f)
               print('replay='+(poses.group(2) if poses else replay.group(1) if replay else os.environ['GITHUB_RUN_ID']),file=f)
           PY
@@ -233,7 +236,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        angle: ["-0.092","0.092","-5","5"]
+        angle: ${{ fromJSON(needs.checks.outputs.angles) }}
     defaults:
       run:
         working-directory: flusim/benchmark
@@ -264,7 +267,7 @@ jobs:
           tar -xf /tmp/standard33.tar
           python3 -B adaptive17.py make aligned-double
           python3 -u -B pose34.py "${{ matrix.angle }}"
-            docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd vehicle33; checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh'
+          docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd vehicle33; checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh'
           python3 -B mesh33.py review
           mkdir -p vehicle33/compare/{inverse,volume}
           docker run --rm -e TRIAL33=compare34 --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
@@ -287,8 +290,8 @@ jobs:
     needs: [checks, mesh33]
     if: >-
       always() && needs.checks.result == 'success' &&
-      (needs.checks.outputs.mode == 'probe34' || (needs.mesh33.result == 'success' &&
-      contains(fromJSON('["trace34","collar34","compare34","adaptive34","commission"]'), needs.checks.outputs.mode)))
+      needs.mesh33.result == 'success' &&
+      contains(fromJSON('["trace34","collar34","compare34","adaptive34","commission"]'), needs.checks.outputs.mode)
     runs-on: ubuntu-24.04
     timeout-minutes: 28
     defaults:
@@ -303,7 +306,7 @@ jobs:
         with:
           name: standard33-grid
           github-token: ${{ github.token }}
-          run-id: ${{ needs.checks.outputs.mode == 'probe34' && '53282148322' || github.run_id }}
+          run-id: ${{ github.run_id }}
           path: /tmp
       - name: Build OpenFOAM donor map without advancing a flow solution
         run: |
@@ -311,7 +314,6 @@ jobs:
           tar -xf /tmp/standard33.tar
           mode="${{ needs.checks.outputs.mode }}"
           case "$mode" in
-            probe34) mode=guard34 ;;
             commission|adaptive34) mode=guard34 ;;
           esac
           export OPENBLAS_NUM_THREADS=1 FLOW=tow-15 GRID=standard
@@ -328,6 +330,8 @@ jobs:
           docker run --rm -e TRIAL33="$mode" --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
           if [[ "$mode" == compare34 || "$mode" == guard34 ]]; then
             python3 -u -B compare34.py "$mode"
+            python3 -u -B accuracy34.py
+            python3 -u -B motioncheck34.py
             python3 -u -B pairs33.py prepare
             docker run --rm -e TRIAL33=pairs34 --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
             python3 -u -B pairs33.py review

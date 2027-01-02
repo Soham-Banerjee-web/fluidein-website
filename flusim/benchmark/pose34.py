@@ -32,14 +32,22 @@ def prepare(root,source,archive,angle):
             all(r['passed'] for r in tested['methods'].values()),'Failed neutral control case')
     blocks=trace34.blocks(points,faces,base)
     plan=m['mesh']['wallPlan13']
-    x,f,_=hull33.generate(source,24,72,1.,(.35,.60),60*plan['nu']/plan['frictionVelocity'])
-    blocks['hull']=x,f,parent['regions']['hull']
     with np.load(archive/'native33.collars.npz',allow_pickle=False) as npz:
+        if 'hull' in npz:
+            x=npz['hull']
+            g=parent['regions']['hull']
+            _,f=hull33.ring_grid(g['panels'],g['axialIntervals'])
+        else:
+            # First-generation artifacts only stored the four appendages.
+            # Regeneration must still reproduce every byte of the parent grid.
+            x,f,_=hull33.generate(source,24,72,1.,(.35,.60),60*plan['nu']/plan['frictionVelocity'])
+        blocks['hull']=x,f,parent['regions']['hull']
         for name in mesh33.PARTS[1:]:
             blocks[name]=npz[name],blocks[name][1],parent['regions'][name]
     # Compare all six OpenFOAM grid files byte for byte via their aggregate digest.
     mesh33.native(root,blocks)
-    require(focus33.digest(root/'constant/polyMesh')==parent['meshSha256'],'Neutral grid not reproduced')
+    rebuilt=focus33.digest(root/'constant/polyMesh')
+    require(rebuilt==parent['meshSha256'],'Neutral grid not reproduced. Got '+rebuilt+' expected '+parent['meshSha256'])
     print('POSE34 reproduced',parent['meshSha256'],flush=True)
     p,t,_=surface20.read(source/'constant/triSurface/hull.stl')
     tri=np.asarray(p)[np.asarray(t)]

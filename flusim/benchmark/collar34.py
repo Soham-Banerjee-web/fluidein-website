@@ -193,7 +193,7 @@ def build(root,source):
         print('COLLAR34',name,d,flush=True)
         blocks[name]=(y,b,d)
     regions={k:v[2] for k,v in blocks.items()}
-    np.savez_compressed(root/'native33.collars.npz',**{k:t[0] for k,t in blocks.items() if k!='hull'})
+    np.savez_compressed(root/'native33.collars.npz',**{k:t[0] for k,t in blocks.items()})
     n=sum(v['cells'] for v in regions.values())
     require(n<=min(m['mesh']['cellLimit'],4800000),'Budget exceeded')
     candidate=donor33.assess(blocks)
