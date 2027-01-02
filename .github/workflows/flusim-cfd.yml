@@ -1,4 +1,4 @@
-name: Flusim Adaptive33 vehicle mesh and controls
+name: Flusim Adaptive34 collar and donor commissioning
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -42,7 +42,7 @@ jobs:
           import json, os, re
           message=json.load(open(os.environ['GITHUB_EVENT_PATH']))['head_commit']['message']
           replay=re.search(r'\[audit32:(\d+)\]',message)
-          mode=('pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -220,6 +220,48 @@ jobs:
             flusim/benchmark/vehicle33/trials/*/status
             flusim/benchmark/vehicle33/trials/*/fvSchemes
           retention-days: 7
+  commission34:
+    needs: checks
+    if: needs.checks.outputs.mode == 'trace34'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: standard33-grid
+          github-token: ${{ github.token }}
+          run-id: 53282148322
+          path: /tmp
+      - name: Build OpenFOAM donor map without advancing a flow solution
+        run: |
+          python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
+          tar -xf /tmp/standard33.tar
+          mode="${{ needs.checks.outputs.mode }}"
+          export OPENBLAS_NUM_THREADS=1 FLOW=tow-15 GRID=standard
+          python3 -B adaptive17.py make aligned-double
+          python3 -B focus33.py
+          docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd vehicle33; checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh'
+          python3 -B mesh33.py review
+          docker run --rm -e TRIAL33="${{ needs.checks.outputs.mode }}" --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
+          python3 -B -c 'from pairs33 import stages,read,Path; p=Path("vehicle33"); print("STAGES34",stages(p,read(p/"assembly33.json")))'
+          python3 -B stencil33.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: commissioning34
+          retention-days: 7
+          path: |
+            flusim/benchmark/vehicle33/*.json
+            flusim/benchmark/vehicle33/*.csv
+            flusim/benchmark/vehicle33/native33.*
+            flusim/benchmark/vehicle33/log.*
   walls33:
     needs: checks
     if: contains(fromJSON('["walls33","pilots33","all33","commission"]'), needs.checks.outputs.mode)
