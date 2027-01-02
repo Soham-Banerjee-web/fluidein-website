@@ -203,6 +203,27 @@ bool track35::execute()
                 net+=v;q+=.5*mag(v);
             }
         }
+        // Compare the raw incidence sum with the native surfaceSum operator.
+        // Keep holes separate. A large value never disappears from the gate.
+        auto ss=fvc::surfaceSum(mag(phi));
+        std::ofstream maxima("courant35.csv",std::ios::app);
+        maxima<<std::setprecision(16);
+        if(last_<0)maxima<<"step,zone,role,method,cell,x,y,z,volume,co,raw,native\n";
+        for(label role=0;role<3;++role){
+            const label ty=role==0?calc:(role==1?recv:hole);
+            for(label op=0;op<2;++op){
+                label id=-1;scalar best=-1;
+                forAll(vol,i)if(types[i]==ty){
+                    const scalar v=.5*dt*(op?ss()[i]:absQ[i])/vol[i];
+                    if(v>best){best=v;id=i;}
+                }
+                if(id<0)FatalErrorInFunction<<"Absent state for Courant audit"<<exit(FatalError);
+                maxima<<step<<','<<zone[id]<<','<<role<<','<<op<<','<<id<<','<<cc[id].x()<<','<<cc[id].y()<<','<<cc[id].z()
+                    <<','<<vol[id]<<','<<best<<','<<.5*dt*absQ[id]/vol[id]<<','<<.5*dt*ss()[id]/vol[id]<<'\n';
+            }
+        }
+        maxima.close();
+        if(!maxima)FatalErrorInFunction<<"Missing Courant table"<<exit(FatalError);
         // Euler momentum budget on currently calculated cells, including local pressure
         // and both parts of the incompressible Newtonian stress. No load inference.
         const dimensionedScalar nu("nu",dimViscosity,nu_);

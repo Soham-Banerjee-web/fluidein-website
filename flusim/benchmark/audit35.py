@@ -161,7 +161,7 @@ def review(root,extended=False):
     kind=m['kind'];mode=m['mode']
     ref=read(Path('evidence34.json'))['neutral']['mesh']['meshSha256']
     require(m['rho']==1025 and abs(m['nu']-1.1609756097560977e-6)<1.e-17 and m['speed']==1.5,'Changed reference water')
-    require(m['parent']==ref and mode in ('sweep','flow','fixed','deflected','stroke','repeat') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
+    require(m['parent']==ref and mode in ('sweep','flow','fixed','deflected','stroke','repeat','quarter') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
     expected=plan(kind,mode,m['refine'])
     require(all(m[k]==v for k,v in expected.items()),'Motion prescription mismatch')
     require('method cellVolumeWeight; allowHoleDonors false;' in (root/'system/fvSchemes').read_text(),'Wrong interpolation')
@@ -182,6 +182,7 @@ def review(root,extended=False):
     def follows(r):
         if r['maxErrorM']>1e-8:return False
         if mode=='fixed':return max(abs(r['minDeg']),abs(r['maxDeg']))<1e-8
+        if mode=='quarter':return r['reversals']==0 and 0<r['minDeg']<r['maxDeg'] and abs(r['maxDeg']-m['poses'][next(iter(m['poses']))]['amplitude'])<1e-9
         if mode=='deflected':
             return min(abs(r['minDeg']),abs(r['maxDeg']))>=4.95 and r['maxDeg']-r['minDeg']>.03 and r['reversals']==0
         return r['reversals']>=2
@@ -219,6 +220,18 @@ def review(root,extended=False):
         test('linear',linear['linearTolerancesMet'])
         test('continuity',flow['maxGlobalContinuity']<LIMITS['continuity'])
         flow['maxCo']=float(max(linear['peakCourant'],a['co'].max()))
+        if (root/'courant35.csv').exists():
+            table=columns(root/'courant35.csv')
+            require(np.array_equal(table['step'],np.repeat(np.arange(1,n+1),6)) and np.array_equal(table['method'],np.tile([0,1],3*n))
+                and np.array_equal(table['role'],np.tile([0,0,1,1,2,2],n)) and min(table['volume'])>0 and min(table['co'])>=0,
+                'Incomplete Courant table')
+            require(np.allclose(np.max(table['co'].reshape(n,6)[:,[0,2]],1),a['co'],atol=1.e-12),'Wrong peak active Courant')
+            ids=np.load(root/'parent35.npz')['ids']
+            flow['coPeaks']={}
+            for j,name in enumerate(['calcRaw','calcSurfaceSum','receiverRaw','receiverSurfaceSum','holeRaw','holeSurfaceSum']):
+                i=int(np.argmax(table['co'][j::6])*6+j)
+                flow['coPeaks'][name]=dict(parentCell=int(ids[int(table['cell'][i])]),**{k:float(v[i]) for k,v in table.items()})
+            flow['maxCo']=max(flow['maxCo'],float(table['co'].max()))
         test('timeStep',flow['maxCo']<=LIMITS['co'] and out['peakMeshCo']<=LIMITS['meshCo'])
         require(all(min(a[k])>0 for k in ('throughput','interfaceAbs','momScale')),'Empty flow/momentum histories')
         for tag,num,den in [('external','externalNet','throughput'),('interface','interfaceNet','interfaceAbs'),
