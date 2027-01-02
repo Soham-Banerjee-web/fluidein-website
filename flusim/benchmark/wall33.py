@@ -52,7 +52,7 @@ def measure(case):
     last=next(r for r in reversed(data) if float(r[0])==ITER and r[1]=='walls')
     yp=list(map(float,last[2:5]))
     require(len(yp)==3 and all(np.isfinite(v) and v>0 for v in yp),'No measured y+')
-    C=vectors(case/'1500/C');U=vectors(case/'1500/U')
+    latest=case/str(q['iterations']);C=vectors(latest/'C');U=vectors(latest/'U')
     require(len(C)==len(U)==q['expectedCells'],'Incomplete channel')
     y=np.minimum(C[:,1],2-C[:,1])
     centres=np.unique(y.round(10))
