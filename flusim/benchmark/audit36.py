@@ -4,7 +4,8 @@ import re,json,sys
 import numpy as np
 from gate32 import read,require
 from case36 import speed_factor
-from audit35 import review,columns
+from audit35 import review,columns,LIMITS
+from io36 import crosscheck,constraint
 
 def projections(log,m):
     rows=re.findall(r'(?m)^PROJECTION36 (.*)$',log)
@@ -28,6 +29,14 @@ def evaluate(root):
     require(('fluxCorrection true; zone 0;' in p)==m['correctFringe'],'Wrong pressure interface')
     d=result['projection36']=projections((root/'log.solve').read_text(),m)
     result['checks'].update(inlet=d['inletError']<1e-9,pressureFlux=d['fluxIdentityError']<1.e-12)
+    if m['hullConstraint36']:
+        log=(root/'log.solve').read_text()
+        require('hullConstraint36 true;' in (root/'system/fvSolution').read_text(),'Missing integral constraint')
+        fixed=result['fixed36']=crosscheck(log,m)
+        response=result['constraint36']=constraint(log,m)
+        result['checks'].update(fixedMomentum=fixed['peakFixedMomentum']<=LIMITS['momentum'],
+            fixedMass=fixed['peakFixedMass']<=LIMITS['external'],constraint=response['afterOverCorrectedFlux']<1.e-9
+            and response['transferDefect']<1.e-8 and response['harmonicResidual']<=2.e-11)
     a=columns(root/'live35.csv')
     # Normalised absolute local divergence detects opposing errors hidden
     # by signed net flux. Retain the original regional, global and wall gates.

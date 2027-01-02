@@ -190,7 +190,7 @@ def review(root,extended=False,*,adaptive36=False):
     out['motion']=positions(m,columns(root/'positions35.csv'),t,command)
     def follows(r):
         if r['maxErrorM']>1e-8:return False
-        if adaptive36 and mode in ('ramp','conserve'):return r['maxDeg']-r['minDeg']>1.e-9 and r['reversals']==0
+        if adaptive36 and mode in ('ramp','conserve','matched','condition'):return r['maxDeg']-r['minDeg']>1.e-9 and r['reversals']==0
         if mode=='crossing':return r['minDeg']<-.1 and r['maxDeg']>.1
         if mode=='fixed':return max(abs(r['minDeg']),abs(r['maxDeg']))<1e-8
         if mode in ('quarter','corrected','extra'):return r['reversals']==0 and 0<r['minDeg']<r['maxDeg'] and abs(r['maxDeg']-m['poses'][next(iter(m['poses']))]['amplitude'])<1e-9

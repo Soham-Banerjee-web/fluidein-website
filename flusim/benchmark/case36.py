@@ -6,7 +6,7 @@ from case35 import configure,plan,vec,write
 from gate32 import require
 from grid35 import make,SETS,E
 
-PROFILES=('ramp','conserve','cycle','repeat36','stroke36')
+PROFILES=('ramp','conserve','matched','condition','cycle','repeat36','stroke36')
 def prescription(kind,stage):
     require(kind in SETS and stage in PROFILES,'Unknown Adaptive36 test')
     refine=4 if E in SETS[kind] else 1
@@ -15,10 +15,11 @@ def prescription(kind,stage):
     # Startup is a numerical conditioning interval. It is never a source
     # of hydrodynamic coefficients. Use a time-resolved ramp for large strokes.
     count=p['steps']
-    ramp=(5000*refine if long else 8*refine)
-    steps=8 if stage in ('ramp','conserve') else ramp+(2 if stage=='repeat36' else 1)*count
+    diagnostic=stage in ('ramp','conserve','matched')
+    ramp=(5000 if long else 8 if diagnostic else 16)*refine
+    steps=8 if diagnostic else 16 if stage=='condition' else ramp+(2 if stage=='repeat36' else 1)*count
     p.update(mode=stage,steps=steps,ramp=ramp,pressurePasses=2,
-             correctFringe=stage!='ramp',application36='flusimFoam36')
+             correctFringe=stage=='conserve',hullConstraint36=stage not in ('ramp','conserve'),application36='flusimFoam36')
     return p
 
 def speed_factor(m,t):
@@ -76,6 +77,8 @@ multiSolidBodyMotionSolverCoeffs {
         substitute(root/'0/p','fringe {type overset;}','fringe {type overset; fluxCorrection true; zone 0;}')
     d=root/'system/fvSolution'
     substitute(d,'nNonOrthogonalCorrectors 0;',f"nNonOrthogonalCorrectors {m['pressurePasses']};")
+    if m['hullConstraint36']:
+        substitute(d,'oversetAdjustPhi true;', 'oversetAdjustPhi true; hullConstraint36 true;')
     (root/'case35.json').write_text(json.dumps(m,indent=2,allow_nan=False))
     print('CASE36',m['kind'],stage,m['cells'],steps,dt,m['ramp'],m['correctFringe'],flush=True)
 

@@ -31,3 +31,17 @@ def crosscheck(log,m):
                 peakFixedMomentum=float(max(momentum)),peakFixedMass=float(max(mass)),
                 maxFringeIdentityError=float(max(err)),
                 peakMatrixFluxM3S={k:float(max(abs(c[j::nz,4]))) for j,k in enumerate(m['ranges'])})
+
+def constraint(log,m):
+    n=m['steps']; nz=len(m['ranges'])
+    x=table(log,'CONSTRAINT36',2*n,10)
+    f=table(log,'FRINGE36',2*n*nz,7)[::nz]
+    require(np.array_equal(x[:,0],np.repeat(np.arange(1,n+1),2)) and
+            np.array_equal(x[:,1],f[:,5]) and np.all(x[:,3]>0) and np.all(x[:,6:8]>=0) and
+            np.all((x[:,8]>0)&(x[:,8]<=3500)) and np.all(np.isin(x[:,9],[0,1])) and
+            x[0,9]==1,'Invalid pressure constraint record')
+    before=abs(x[:,1])/x[:,3]
+    return dict(beforeOverCorrectedFlux=float(max(before)),afterOverCorrectedFlux=float(max(abs(x[:,2])/x[:,3])),
+                transferDefect=float(max(abs(x[:,1]-x[:,4])/x[:,3])),
+                peakPressureChangePa=float(max(abs(x[:,5]))*m['rho']),peakFaceChangeM3S=float(max(x[:,6])),
+                harmonicResidual=float(max(x[:,7])),rebuilds=int(sum(x[:,9])))

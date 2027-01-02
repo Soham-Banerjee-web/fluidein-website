@@ -6,7 +6,7 @@ from pathlib import Path
 from grid35 import E,SETS
 from case36 import prescription,command,speed_factor,create
 from audit36 import projections
-from io36 import crosscheck
+from io36 import crosscheck,constraint
 from gate32 import read
 
 class Startup(unittest.TestCase):
@@ -20,7 +20,7 @@ class Startup(unittest.TestCase):
             self.assertTrue(np.all(np.diff(x)>=0))
             self.assertTrue(np.all(x[m['ramp']:]==1))
             self.assertAlmostEqual(t[-1]-t[m['ramp']],.00128)
-            self.assertAlmostEqual(t[m['ramp']],.00032)
+            self.assertAlmostEqual(t[m['ramp']],.00064)
     def test_rate(self):
         for stage in ['cycle','repeat36','stroke36']:
             for k in SETS:
@@ -38,7 +38,7 @@ class Startup(unittest.TestCase):
             with self.assertRaises(ValueError):prescription(*args)
     def test_case(self):
         hinges=read(Path('reference35.json'))['hinges']
-        for stage in ('ramp','conserve','cycle'):
+        for stage in ('ramp','conserve','matched','condition','cycle'):
             with TemporaryDirectory() as d:
                 root=Path(d);part=SETS['rudder'][0]
                 m=dict(kind='rudder',ranges={'hull':(0,1),part:(1,2)},cells=2,nu=1e-6,
@@ -69,6 +69,12 @@ class Ledger(unittest.TestCase):
             with self.assertRaises(ValueError):crosscheck(self.log.replace(term,replacement,1),self.m)
         for term,replacement in [('PROJECTION36 2','PROJECTION36 1'),('PROJECTION36 1','SKIP 1'),('1 3 0','1 nan 0')]:
             with self.assertRaises(ValueError):projections(self.log.replace(term,replacement,1),self.m)
+    def test_response(self):
+        m=dict(self.m,rho=1025)
+        rows=self.log+'\n'.join(f'CONSTRAINT36 {i} 0 0 1 0 1 0 1e-12 100 {int(j==0)}' for j,i in enumerate([1,1,2,2]))
+        self.assertEqual(constraint(rows,m)['rebuilds'],1)
+        for change in ['CONSTRAINT36 1 5','CONSTRAINT36 3 0','OTHER 1 0']:
+            with self.assertRaises(ValueError):constraint(rows.replace('CONSTRAINT36 1 0',change,1),m)
     def test_unbalanced(self):
         self.assertGreater(crosscheck(self.log.replace('(-1 0 0)','(1 0 0)'),self.m)['peakFixedMomentum'],.05)
         self.assertGreater(projections(self.log.replace('-0.75','0'),self.m)['inletError'],.1)
