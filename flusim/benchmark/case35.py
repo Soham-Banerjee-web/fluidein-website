@@ -9,14 +9,16 @@ from grid35 import R,E,P,S,SETS,make
 def vec(x):return '('+' '.join(format(float(a),'.17g') for a in x)+')'
 
 def plan(kind,mode,refine=1):
-    require(kind in SETS and mode in ('sweep','flow','probe','map','fixed','deflected') and refine in (1,2,4),'Unrecognised commissioning case')
-    water=mode in ('flow','probe','fixed','deflected')
-    n=32*refine
-    period=.00128 if water else 1.1
+    require(kind in SETS and mode in ('sweep','flow','probe','map','fixed','deflected','stroke','repeat') and refine in (1,2,4),'Unrecognised commissioning case')
+    water=mode in ('flow','probe','fixed','deflected','stroke','repeat')
+    # Full, time-resolved extension for a sustained compute allocation.
+    # It is never a substitute for the short startup or deflected tests.
+    n=(27520 if mode=='stroke' else 32)*refine
+    period=.00128 if water and mode!='stroke' else 1.1
     # Angular rates are limited during the local flow test. Geometry traverses
     # the full range with a separate clock and never generates a force estimate.
     omega=2*math.pi/period
-    amp=math.degrees(.5/omega) if water else 5.
+    amp=math.degrees(.5/omega) if water and mode!='stroke' else 5.
     if mode=='fixed':amp=0.
     cycles={R:1,E:1,P:1,S:1}
     if kind=='combined':cycles.update({E:2})
@@ -30,7 +32,7 @@ def plan(kind,mode,refine=1):
         for name in pose:
             sign=-1 if name==E else 1
             pose[name]=dict(amplitude=-5.*sign,omega=2*math.pi/1.1,bias=5.*sign)
-    steps=3 if mode in ('probe','map') else n
+    steps=3 if mode in ('probe','map') else (2*n if mode=='repeat' else n)
     return dict(mode=mode,water=water,steps=steps,dt=period/n,period=period,poses=pose,refine=refine)
 
 def configure(root,m,mode,refine=1):

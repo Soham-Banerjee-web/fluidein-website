@@ -103,12 +103,15 @@ def detail(root,m,a):
     trace=root/'switches35.csv'
     require(trace.is_file(),'No cell-state ledger')
     counts=np.zeros(m['steps'],dtype=int)
-    seen=set()
+    seen=set();lastIndex=-1
     with trace.open() as stream:
         reader=csv.DictReader(stream)
         require(reader.fieldnames==['step','t','cell','zone','from','to','x','y','z','validPair','jump'],'Bad state columns')
         for row in reader:
             j=int(row['step'])-1;c=int(row['cell'])
+            require(j>=lastIndex,'Out-of-order switch history')
+            if j!=lastIndex:seen.clear()
+            lastIndex=j
             require(0<j<m['steps'] and 0<=c<m['cells'] and row['from']!=row['to'] and (j,c) not in seen and
                     abs(float(row['t'])-a['t'][j])<1e-10 and np.isfinite([float(row[k]) for k in ('x','y','z','jump')]).all(),
                     'Invalid cell-state record')
@@ -158,7 +161,7 @@ def review(root,extended=False):
     kind=m['kind'];mode=m['mode']
     ref=read(Path('evidence34.json'))['neutral']['mesh']['meshSha256']
     require(m['rho']==1025 and abs(m['nu']-1.1609756097560977e-6)<1.e-17 and m['speed']==1.5,'Changed reference water')
-    require(m['parent']==ref and mode in ('sweep','flow','fixed','deflected') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
+    require(m['parent']==ref and mode in ('sweep','flow','fixed','deflected','stroke','repeat') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
     expected=plan(kind,mode,m['refine'])
     require(all(m[k]==v for k,v in expected.items()),'Motion prescription mismatch')
     require('method cellVolumeWeight; allowHoleDonors false;' in (root/'system/fvSchemes').read_text(),'Wrong interpolation')
@@ -234,6 +237,21 @@ def review(root,extended=False):
         test('pressure',jump.max()<=lim)
         flow['loads']={k:loads(root,k,t) for k in m['poses']}
         test('loads',all(v['lateJump']<=LIMITS['loadJump'] for h in flow['loads'].values() for v in h.values()))
+        if mode=='repeat':
+            half=n//2
+            cycle={}
+            for k in ['momDefect','momAbs','externalNet','interfaceNet','pJump','uPeak','co']:
+                denom={'momDefect':'momScale','momAbs':'momScale','externalNet':'throughput','interfaceNet':'interfaceAbs'}.get(k)
+                data=abs(a[k])/a[denom] if denom else abs(a[k])
+                cycle[k]=[float(max(data[:half])),float(max(data[half:]))]
+            for name in m['poses']:
+                for field in ['force','moment']:
+                    lines=(root/'postProcessing'/(name+'Load')/'0'/(field+'.dat')).read_text().splitlines()
+                    x=np.array([[float(v) for v in l.split()[1:4]] for l in lines if l and not l.startswith('#')])
+                    d=np.linalg.norm(x[half:]-x[:half],axis=1)
+                    scale=np.linalg.norm(x[half:],axis=1).max()
+                    cycle[name+'_'+field]=dict(relativeRMS=float(np.sqrt(np.mean(d**2))/max(scale,1.e-10)),worstIndex=int(d.argmax()+1))
+            flow['cycles']=cycle
     out['passed']=all(checks.values())
     return out
 
