@@ -132,6 +132,7 @@ def generate(case,mode,grid):
     # -Y on hybrid preserves every prism/tetra interface node and triangle.
     opts='-pq1.4/10a'+str(limit)+'S1500000'+('Y' if mode=='hybrid' else '')
     if os.environ.get('MESH25_NOOPT')=='1':opts+='O0/0/0'
+    if os.environ.get('MESH26_DOUBLEY')=='1' and mode=='hybrid':opts+='Y'
     backend=os.environ.get('MESH24_BACKEND','tetgen')
     dump(case/'mesher25.json',dict(backend=backend,tetgenOptions=opts,metricEnabled=os.environ.get('MESH25_METRIC')=='1',internalOptimizationDisabled=os.environ.get('MESH25_NOOPT')=='1'))
     if backend=='gmsh':
@@ -142,6 +143,20 @@ def generate(case,mode,grid):
         pts,tet,boundary=readmesh(case)
     else:raise ValueError('Unknown constrained backend')
     dump(case/'interface24.json',dict(backend=backend,coreTetrahedra=len(tet),scope='core generated; exact interface and imported gates still required'))
+    if os.environ.get('MESH26_REPAIR')=='1':
+        if mode=='hybrid':
+            import interface26
+            try:
+                pts,tet,boundary,p,faces,shells,ia=interface26.reconcile(pts,tet,boundary,p,faces,shells,rows)
+            except Exception as e:
+                dump(case/'interface26.json',dict(exactRefinedInterface=False,error=str(e)))
+                raise
+            dump(case/'interface26.json',ia)
+            dump(case/'geometry20.json',rows)
+        import cavity26
+        pts,tet,ca=cavity26.repair(pts,tet,boundary)
+        dump(case/'cavity26.json',ca)
+        need(ca['unresolved']==0 and ca['boundaryPreserved'],'Unresolved degenerate cavity; refuse mesh')
     import optimize21
     import construction22
     import fv22
@@ -154,6 +169,10 @@ def generate(case,mode,grid):
     opt.update(fvBefore=before_opt,fvCandidate=after_opt,fvAccepted=accepted)
     dump(case/'optimization21.json',opt)
     before=after_opt if accepted else before_opt
+    if os.environ.get('MESH26_REPAIR')=='1':
+        pts,tet,post=cavity26.repair(pts,tet,boundary)
+        dump(case/'cavity26-post.json',post)
+        need(post['unresolved']==0 and post['boundaryPreserved'],'Post-optimizer degenerate cavity')
     pts,tet,repair=construction22.repair_box_corners(pts,tet,boundary,include_walls=(mode=='tetra'))
     repair['fvProxyBefore']=before;repair['fvProxyAfter']=fv22.evaluate(pts,tet)
     dump(case/'construction22.json',repair)

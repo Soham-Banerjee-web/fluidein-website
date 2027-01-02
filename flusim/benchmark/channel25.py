@@ -1,5 +1,5 @@
 """Steady SST periodic channel validation against independently sourced DNS."""
-import json,math,re,sys
+import json,math,re,sys,os
 from pathlib import Path
 import numpy as np
 from foamcase import write
@@ -8,6 +8,7 @@ def prepare(case,ref,yplus,mode):
     d,nu,ut,bulk=reference(ref);Re=ut/nu;first=2*yplus/Re
     n=max(2,int(.77/first));n=min(n,32)
     if n*first>=1:n=max(2,int(.95/first))
+    if os.environ.get("MESH26_CHANNEL_REFINE")=="1":n=min(n+2,max(2,int(.95/first)))
     lo,hi=1.,4.
     for _ in range(50):
         g=(lo+hi)/2

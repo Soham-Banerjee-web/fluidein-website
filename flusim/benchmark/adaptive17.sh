@@ -125,6 +125,13 @@ elif [[ "$RUN" == steady17-import20-* ]]; then
     grep -q "Surface is not self-intersecting" log.surfaceCheck
   fi
   gmshToFoam alternative.msh > log.gmshToFoam 2>&1
+elif [[ "$RUN" == steady17-external26-import ]]; then
+  gmshToFoam alternative.msh > log.gmshToFoam 2>&1
+elif [[ "$RUN" == steady17-external26-solve ]]; then
+  checkMesh -allTopology -allGeometry > log.checkMesh 2>&1
+  grep -q "Mesh OK." log.checkMesh
+  ! grep -Eq "Failed [1-9][0-9]* mesh checks?" log.checkMesh
+  simpleFoam > log.simpleFoam 2>&1
 elif [[ "$RUN" == steady17-channel25 ]]; then
   blockMesh > log.blockMesh 2>&1
   checkMesh -allTopology -allGeometry > log.checkMesh 2>&1

@@ -8,9 +8,12 @@ def policy(kind,requested,periodic):
     # Conservative starting target, not a universal mesh-quality criterion.
     return min(requested,16 if periodic else 8)
 
-def generate(case,kind,requested,periodic,bend=0.,n=20,layers=18,first=1.60900435e-5,growth=1.18):
+def generate(case,kind,requested,periodic,bend=0.,n=20,layers=18,first=1.60900435e-5,growth=1.18,fixed_span=None,saddle=False):
     if periodic and bend:raise ValueError('Curved coupon uses open boundary faces')
     ratio=policy(kind,requested,periodic);edge=ratio*first
+    if fixed_span is not None:
+        edge=fixed_span/n;ratio=edge/first
+        if ratio>policy(kind,requested,periodic)*(1+1e-10):raise ValueError("Fixed-domain ratio exceeds design limit")
     # Fixed panel count for local manufactured experiment; changed span is explicit.
     h=[0.]
     for k in range(layers):h.append(h[-1]+first*growth**k)
@@ -26,6 +29,10 @@ def generate(case,kind,requested,periodic,bend=0.,n=20,layers=18,first=1.6090043
                     theta=x/R
                     loc=((R-z)*math.sin(theta),j*edge,R-(R-z)*math.cos(theta))
                 else:loc=(x,j*edge,z)
+                if saddle:
+                    # Small second-axis curvature, keeping the same parametric physical geometry across grids.
+                    yy=j*edge;amplitude=.04*span
+                    loc=(loc[0],loc[1],loc[2]+amplitude*math.sin(math.pi*x/span)*math.sin(math.pi*yy/span))
                 pts[node(i,j,k)]=loc
     for j in range(n):
         for i in range(n):
@@ -54,7 +61,7 @@ def generate(case,kind,requested,periodic,bend=0.,n=20,layers=18,first=1.6090043
         for a,b,v in [('xmin','xmax',(span,0,0)),('xmax','xmin',(-span,0,0)),('ymin','ymax',(0,span,0)),('ymax','ymin',(0,-span,0))]:
             v=' '.join(map(str,v));patches.append(f'{{ name cyclic_{a}; patchInfo {{ type cyclic; neighbourPatch cyclic_{b}; transform translational; separationVector ({v}); }} constructFrom patches; patches ({a}); }}')
         (case/'system/createPatchDict').write_text('FoamFile { version 2.0; format ascii; class dictionary; object createPatchDict; }\npointSync false;\npatches (\n'+'\n'.join(patches)+'\n);\n')
-    return dict(kind=kind,requestedRatio=requested,ratio=ratio,periodic=periodic,bendRadians=bend,cells=np+nh,prisms=np,hexes=nh,n=n,layers=layers,firstLayerM=first,panelEdgeM=edge,growth=growth,requestedSpanM=n*requested*first,actualSpanM=span,guardRing=not periodic,scope='local conditioning experiment; resized coupon, not equal-domain mesh convergence')
+    return dict(kind=kind,requestedRatio=requested,ratio=ratio,periodic=periodic,bendRadians=bend,cells=np+nh,prisms=np,hexes=nh,n=n,layers=layers,firstLayerM=first,panelEdgeM=edge,growth=growth,requestedSpanM=n*requested*first,actualSpanM=span,guardRing=not periodic,scope='fixed physical parametric coupon; geometry sampled at different panel counts, no flow convergence' if fixed_span else 'local conditioning experiment; resized coupon, not equal-domain mesh convergence',saddle=saddle)
 
 if __name__=='__main__':
     p=Path(sys.argv[1]);q=generate(p,sys.argv[2],float(sys.argv[3]),sys.argv[4]=='periodic',float(sys.argv[5]));(p/'flat24.json').write_text(json.dumps(q,indent=2))
