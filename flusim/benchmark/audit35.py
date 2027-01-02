@@ -32,7 +32,7 @@ def clock(m,a):
         require(np.all(a[k]>=0),'Invalid magnitude '+k)
     return m.get('start',0.)+idx*m['dt']
 
-def positions(m,data,t):
+def positions(m,data,t,command=None):
     result={}
     require(len(data['t'])==len(t)*len(m['poses']),'Missing hinge positions')
     for j,(name,s) in enumerate(m['poses'].items(),1):
@@ -45,7 +45,7 @@ def positions(m,data,t):
         z=v@axis
         u=v-axis*z
         w=np.cross(axis,u)
-        a=np.deg2rad(s.get('bias',0.)+s['amplitude']*np.sin(s['omega']*t))
+        a=np.deg2rad(command(m,s,t) if command else s.get('bias',0.)+s['amplitude']*np.sin(s['omega']*t))
         actual=np.column_stack([data[k][sel] for k in 'xyz'])-p
         ang=np.rad2deg(np.arctan2(actual@w,actual@u))
         target=np.outer(np.cos(a),u)+np.outer(np.sin(a),w)+axis*z
@@ -83,9 +83,9 @@ def loads(root,name,t):
                            lateJumpStep=int(np.argmax(jump)+len(vec)//2+2),last=vec[-1].tolist())
     return measured
 
-def native(log,m,t,a):
+def native(log,m,t,a,application=None):
     """Cross-check the live logger against each new native stencil."""
-    solver='overPimpleDyMFoam' if m['water'] else 'moveDynamicMesh'
+    solver=application or ('overPimpleDyMFoam' if m['water'] else 'moveDynamicMesh')
     require(re.search(r'(?m)^Exec\s*:\s*'+solver+r'\s*$',log),'Wrong application')
     stamps=re.findall(r'(?m)^Time = (\S+)\s*$',log)
     require(len(stamps)==len(t) and np.allclose(np.array(stamps,float),t,rtol=0,atol=1e-10),'Incorrect solver clock')
@@ -157,21 +157,28 @@ def diagnostics(m,t,a):
         data[key]=dict(latePeak=float(max(r[last])),last=float(r[-1]),exceedanceSteps=(np.flatnonzero(r>limit)+1).tolist())
     return data
 
-def review(root,extended=False):
+def review(root,extended=False,*,adaptive36=False):
     m=read(root/'case35.json')
     kind=m['kind'];mode=m['mode']
     ref=read(Path('evidence34.json'))['neutral']['mesh']['meshSha256']
     require(m['rho']==1025 and abs(m['nu']-1.1609756097560977e-6)<1.e-17 and m['speed']==1.5,'Changed reference water')
-    require(m['parent']==ref and mode in ('crossing','sweep','flow','fixed','deflected','stroke','repeat','quarter','corrected','extra') and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
+    command=None;application=None
+    if adaptive36:
+        from case36 import prescription,command
+        expected=prescription(kind,mode)
+        application=expected['application36']
+        require(extended,'Adaptive36 needs complete component budgets')
+    else:
+        expected=plan(kind,mode,m['refine'])
+    require(m['parent']==ref and (adaptive36 or mode in ('crossing','sweep','flow','fixed','deflected','stroke','repeat','quarter','corrected','extra')) and list(m['poses'])==list(SETS[kind]) and not m['solverQualified'],'Wrong source or incomplete pilot')
     verify_inputs(root,m)
-    expected=plan(kind,mode,m['refine'])
     require(all(m[k]==v for k,v in expected.items()),'Motion prescription mismatch')
     require('method cellVolumeWeight; allowHoleDonors false;' in (root/'system/fvSchemes').read_text(),'Wrong interpolation')
     log=(root/'log.solve').read_text()
     require(re.search(r'(?m)^End\s*$',log) and not re.search(r'FOAM FATAL|\b(nan|inf)\b|orphan(s| cells)?\s*:\s*[1-9]',log,re.I),'Unfinished solver or nonfinite state')
     a=columns(root/'live35.csv')
     t=clock(m,a);n=len(t)
-    native(log,m,t,a)
+    native(log,m,t,a,application)
     checks={}
     def test(tag,ok):checks[tag]=bool(ok)
     out=dict(kind=kind,mode=mode,dt=m['dt'],steps=n,seconds=float(t[-1]-m.get('start',0.)),parent=m['parent'],digest=m['digest'],
@@ -180,9 +187,10 @@ def review(root,extended=False):
     if extended or (root/'switches35.csv').exists():
         out['componentCheck']=detail(root,m,a)
     out['quality']=meshcheck(m,(root/'log.mesh').read_text())
-    out['motion']=positions(m,columns(root/'positions35.csv'),t)
+    out['motion']=positions(m,columns(root/'positions35.csv'),t,command)
     def follows(r):
         if r['maxErrorM']>1e-8:return False
+        if adaptive36 and mode in ('ramp','conserve'):return r['maxDeg']-r['minDeg']>1.e-9 and r['reversals']==0
         if mode=='crossing':return r['minDeg']<-.1 and r['maxDeg']>.1
         if mode=='fixed':return max(abs(r['minDeg']),abs(r['maxDeg']))<1e-8
         if mode in ('quarter','corrected','extra'):return r['reversals']==0 and 0<r['minDeg']<r['maxDeg'] and abs(r['maxDeg']-m['poses'][next(iter(m['poses']))]['amplitude'])<1e-9
@@ -216,7 +224,7 @@ def review(root,extended=False):
     test('geometricConservation',out['peakGCL']<=LIMITS['gcl'])
     if m['water']:
         flow=out['flow']={}
-        extra={'corrected':2,'extra':5}.get(mode,0)
+        extra=expected['pressurePasses'] if adaptive36 else {'corrected':2,'extra':5}.get(mode,0)
         require(f'nNonOrthogonalCorrectors {extra};' in (root/'system/fvSolution').read_text(),'Wrong pressure setup')
         linear=flow['linear']=numerical(log,n,nonorthogonal=extra)
         if extended:
