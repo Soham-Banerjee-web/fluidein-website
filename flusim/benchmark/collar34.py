@@ -173,10 +173,21 @@ def build(root,source):
             y,d['baseOptimisation']=optimise(source,name,y,b)
             y,d['hullEnvelope']=standOff34.refit(name,y,b,(x,f),adjacency(b))
             y,d['optimisation']=optimise(source,name,y,b)
-            d['rigidFringeSweep']=check_sweep(source,name,y)
+            # Interior smoothing changes the footprint of an outer cell even
+            # when the fringe vertices are pinned. Restore clearance on the
+            # final grid before qualification, then recheck metric quality.
             sign=1 if name=='part_rudder' else -1
-            left,_=standOff34.deficits(y,b,sign,standOff34.hull_envelope(x,f,sign),0.)
-            d['hullEnvelope']['afterOptimisationConflicts']=len(left)
+            env=standOff34.hull_envelope(x,f,sign)
+            left,_=standOff34.deficits(y,b,sign,env,0.)
+            record=d['hullEnvelope']
+            record['afterOptimisationConflicts']=len(left)
+            record['affectedLocalCells']=left.tolist()
+            if len(left):
+                y,record['finalRepair']=standOff34.refit(name,y,b,(x,f),adjacency(b))
+                left,_=standOff34.deficits(y,b,sign,env,0.)
+            record['remainingConflicts']=len(left)
+            require(not len(left),'Post-optimisation root envelope failed')
+            d['rigidFringeSweep']=check_sweep(source,name,y)
             print('STANDOFF34',name,d['hullEnvelope'],flush=True)
         d.update(audit(source,name,y,b,plan))
         print('COLLAR34',name,d,flush=True)

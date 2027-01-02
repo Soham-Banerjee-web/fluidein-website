@@ -12,7 +12,7 @@ def lookup(rows,mask):
     data[ids]=donors
     return data
 
-def proof(table,q,mask,hits):
+def proof(table,q,mask,hits,dest=None):
     a,f,h=table['hull'];nr=h['radialLayers'];n=h['cells']
     require(len(mask)==q['cells']==len(hits) and q['ranges']['hull']==[0,n],'Invalid mask size')
     cut=mask[:n]==2
@@ -24,6 +24,7 @@ def proof(table,q,mask,hits):
     for i,name in enumerate(mesh33.PARTS):
         start,end=q['ranges'][name];part[start:end]=i
     require(part.min()>=0,'Incomplete native regions')
+    failures=[]
     def check(ids,level,side):
         selected=hits[ids]
         require(len(ids) and np.all(selected!=-2),'Missing native overlap evidence')
@@ -32,6 +33,13 @@ def proof(table,q,mask,hits):
         bad[good]=(mask[selected[good]]!=0)|(part[selected[good]]==part[ids[good]])
         if side=='control':bad[good]|=part[selected[good]]!=0
         inactive=mask[ids]!=(1 if level==1 else 0)
+        if dest is not None and (bad|inactive).any():
+            failed=ids[bad|inactive]
+            key=mesh33.PARTS[part[failed[0]]]
+            local=failed-q['ranges'][key][0]
+            xyz=trace34.centres(*table[key][:2],local)
+            for ix,p,miss,wrong in zip(failed,xyz,bad[bad|inactive],inactive[bad|inactive]):
+                failures.append([key,level,ix,*p,int(mask[ix]),int(hits[ix]),int(miss),int(wrong)])
         return dict(total=len(ids),missingSolved=int(bad.sum()),wrongType=int(inactive.sum()),
                     firstFailureIds=ids[bad|inactive][:10].tolist())
     result={'background':[check(first,1,'background'),check(second,2,'background')]}
@@ -39,5 +47,11 @@ def proof(table,q,mask,hits):
         start,end=q['ranges'][name]
         m=table[name][2]['radialLayers']
         result[name]=[check(np.arange(start+m-level,end,m),level,'control') for level in [1,2]]
+    if dest is not None:
+        import csv
+        with (dest/'nativeFailures34.csv').open('w',newline='') as stream:
+            w=csv.writer(stream)
+            w.writerow(['component','layer','cell','x_m','y_m','z_m','finalType','nativeContainingDonor','missingSolved','wrongType'])
+            w.writerows(failures)
     success=all(not (r['missingSolved'] or r['wrongType']) for items in result.values() for r in items)
     return dict(layers=result,complete=success,meshSha256=q['meshSha256'],scope='Native pointInCell with CELL_TETS, on final mesh.C() points, opposing calculated cells only. Static test.')

@@ -32,9 +32,17 @@ def test(root,table,q,name):
     finalStages=dict(allCellTypes_hole=mask[:n],allStencil_hole=(hits[:n]>=0).astype(np.int32))
     layers=layers34.audit(table,q,mask,finalStages,d)
     rec['twoLayers']=layers['complete']
-    evidence=proof34.proof(table,q,mask,hits)
+    evidence=proof34.proof(table,q,mask,hits,d)
     (d/'proof34.json').write_text(json.dumps(evidence,indent=2,allow_nan=False))
     rec['nativeCoverage']=evidence['complete']
+    import elevator34,hull33,donor33
+    a,b,_=table['part_elevator']
+    vertices=a.reshape(-1,3)[np.concatenate(list(hull33.slabs(a,b)))]
+    hit,error=donor33.locate(vertices,elevator34.WITNESS[None])
+    require(hit[0]>=0,'Elevator witness is outside final grid')
+    cell=int(q['ranges']['part_elevator'][0]+hit[0])
+    require(mask[cell]==0,'Elevator witness has no calculated host cell')
+    rec['elevatorWitness']=dict(cell=cell,pointM=elevator34.WITNESS.tolist(),inversionResidualM=float(error[0]))
     rec['passed']=native['passed'] and layers['complete'] and evidence['complete'] and not rec.get('breaks',0)
     if stages is not None:
         rec['passed'] &= not any(x['firstWithoutCandidate'] or x['secondWithoutCandidate'] for x in trace['parts'].values())
@@ -53,7 +61,7 @@ def run(root,compare=False):
     summary=dict(meshSha256=q['meshSha256'],methods=records,staticEligible=passing,solverQualified=False,
                  scope='Only named methods with complete geometry, final stencil, and two independent donor tests can proceed to further commissioning.')
     (root/'compare34.json').write_text(json.dumps(summary,indent=2,allow_nan=False))
-    require(any(r['passed'] for r in records.values()),'No method qualified for the static test')
+    require(len(passing)==len(records),'An interpolation method failed static commissioning')
 if __name__=='__main__':
     import sys
     require(sys.argv[1] in ('compare34','guard34'),'Bad probe selection')
