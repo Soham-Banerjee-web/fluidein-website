@@ -38,7 +38,7 @@ def mesh(root,angle,step,plan=None,moving=False,control=None):
         x[:,1]*=-1
     if plan and not joint:raise ValueError('Physical junction plan on other component')
     frame=frame32.model(Path('sweepCase'),pivot) if plan else control
-    origin=np.asarray(frame['hingeLocalM']) if plan else np.zeros(3)
+    origin=np.asarray(frame['hingeLocalM']) if frame else np.zeros(3)
     x=frame32.rotate(x,origin,a*(control['axisLocal'][2] if control else 1))
     if joint:
         import overlap32

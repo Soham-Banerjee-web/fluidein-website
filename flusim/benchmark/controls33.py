@@ -56,7 +56,7 @@ def clock(log,target):
     # OpenFOAM reports Co for the previous dt before selecting each new dt.
     # Use the known previous interval after startup.
     est=co[-len(dt)+1:]*dt[1:]/dt[:-1]
-    require(est.max()<=CO,'Courant control ineffective')
+    require(co.max()<=CO and est.max()<=CO,'Courant control ineffective')
     return times,dict(minDt=float(dt.min()),maxDt=float(dt.max()),reportedPeakCo=float(co.max()),predictedPeakCoAfterStartup=float(est.max()),steps=len(dt))
 
 def audit(root):
@@ -65,6 +65,7 @@ def audit(root):
     require('Mesh OK.' in (root/'log.mesh').read_text() and re.search(r'(?m)^End\s*$',log) and not re.search(r'FOAM FATAL|\b(nan|inf)\b|orphan(s| cells)?\s*:\s*[1-9]',log,re.I),'Incomplete solver')
     times,stats=clock(log,TIME)
     n=len(times)
+    require(n==len(np.unique(times)) and p['adaptive'] is True and p['stopTime']==TIME and p['controllerTarget']==TARGET and p['maxCo']==CO,'Clock metadata mismatch')
     linear=gate32.numerical(log,n)
     flux=np.array([float(v) for v in re.findall(r'global = ([^,]+), cumulative',log)])
     require(len(flux)==2*n and np.isfinite(flux).all() and abs(flux).max()<1e-5,'Continuity failed')

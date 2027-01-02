@@ -5,13 +5,24 @@ import numpy as np
 import surface20 as s
 from conforming20 import msh
 
-def generate_trial(case,n=24,nr=18,strength=.2,name='hull',theta=1.28,blend=1.,span=True,smoothCap=False):
+def generate_trial(case,n=24,nr=18,strength=.2,name='hull',theta=1.28,blend=1.,span=True,smoothCap=False,ridge=False):
     p,f,_=s.read(case/'constant/triSurface'/(name+'.stl'))
     vn=np.asarray(s.normals(p,f)); p=np.asarray(p); tri=p[np.asarray(f)]
     low=p.min(0);high=p.max(0);center=(low+high)/2;scale=(high-low)/2
     if not s.inside(tuple(center),p.tolist(),f):raise ValueError('Hull not star-shaped about bounding center')
     a=tri[:,0]-center; e1=tri[:,1]-tri[:,0];e2=tri[:,2]-tri[:,0]
     pts={};elem=[];nodes={};radii=[];cache={}
+    if ridge:
+        if name!='part_elevator':raise ValueError('Tip filter is for the elevator only')
+        top,bottom=p[:,1].argmax(),p[:,1].argmin()
+        slopes=[]
+        for idx in (top,bottom):
+            adjacent={a for face in f if idx in face for a in face}
+            candidates=[(p[i]-p[idx])/scale for i in adjacent if p[i,0]<p[idx,0]-1e-5]
+            delta=min(candidates,key=lambda d:abs(d[1]))
+            slopes.append(abs(delta[2]/delta[0]))
+        tipSlope=float(np.mean(slopes))
+        if not .40<tipSlope<.45 or np.ptp(slopes)>.001:raise ValueError('Unrecognised elevator ridge')
     def node(key,k):
         token=(key,k)
         if token in nodes:return nodes[token]
@@ -33,6 +44,10 @@ def generate_trial(case,n=24,nr=18,strength=.2,name='hull',theta=1.28,blend=1.,s
                 # Regular square at the pole. Match the angular wrap exactly at the rim.
                 phi=r*r*(3-2*r)
                 sy=v+phi*(sy-v);sz=w+phi*(sz-w)
+            if ridge:
+                # Follow the sharp, opposite-signed edges from the two span tips
+                # to the adjacent chord station. Direction only, still ray-hit the STL.
+                sy-=min(sz,0.)*np.sign(u)*tipSlope*np.clip((abs(u)-.74)/.14,0.,1.)
             d=np.array([sz*np.cos(theta*u),np.sin(theta*u),sy*np.cos(theta*u)])*scale
         elif span and scale.argmax()==1:d=np.roll(d/scale,1)*scale
         if key not in cache:

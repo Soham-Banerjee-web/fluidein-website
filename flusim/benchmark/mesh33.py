@@ -20,7 +20,7 @@ def control(case,name,nr=10):
     path=case/'condition.json';saved=path.read_bytes()
     try:
         if name=='part_elevator':
-            section30.generate_trial(case,18,nr,1.1,name,1.38,.18,smoothCap=True)
+            section30.generate_trial(case,16,nr,1.1,name,1.36,.18,smoothCap=True,ridge=True)
             opt31.optimize(case,name,True,quality33=True)
         else:body29.generate_trial(case,24 if name=='part_rudder' else 18,nr,1.2,name)
         x,elem=opt31.read(case)
@@ -141,6 +141,9 @@ def generate(case,root,design):
     require(count<=budget,'Assembled cell limit exceeded')
     info=dict(design=design,archiveSha256=m['archiveSha256'],condition=m['condition'],regions=parts,cellLimit=budget,
               scope='Neutral geometry. Overlapping mesh connectivity, actual y+ and physical performance unverified.',solverQualified=False)
+    import donor33
+    info['overlap']=donor33.assess(blocks)
+    print('OVERLAP33',info['overlap'],flush=True)
     info.update(native(root,blocks))
     require(info['cells']==count,'Construction count mismatch')
     digest=hashlib.sha256()
@@ -159,10 +162,14 @@ def review(root):
     ok=('Mesh OK.' in log and re.search(r'(?m)^End\s*$',log) is not None and not re.search(r'Failed \d+ mesh checks|FOAM FATAL',log)
         and number(r'^\s*cells:\s*(\d+)')==q['cells']==number(r'^\s*hexahedra:\s*(\d+)')
         and number(r'Number of regions:\s*(\d+)')==5)
+    q['faceWarnings']=dict(concave=number(r'There are (\d+) faces with concave angles') or 0,
+                           warped=number(r'There are (\d+) faces with ratio between projected and actual area') or 0)
     q['nativeMeshOK']=ok
     p.write_text(json.dumps(q,indent=2,allow_nan=False))
     print('ASSEMBLY33','native geometry',ok)
     require(ok,'Native geometry or region count failed')
+    require(q['overlap']['complete'],'Geometric overlap incomplete')
+    require(not any(q['faceWarnings'].values()),'Unexpected concave or warped faces')
 
 if __name__=='__main__':
     if sys.argv[1]=='generate':generate(Path('sweepCase'),Path('vehicle33'),sys.argv[2])
