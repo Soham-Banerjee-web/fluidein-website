@@ -28,7 +28,7 @@ def mesh(case,P,wall_edges,foil=False):
         for i in range(ni-1):
             q=[(j,i),(j,i+1),(j+1,i+1),(j+1,i)]
             coords=np.array([P[x] for x in q])
-            if np.cross(coords[1]-coords[0],coords[3]-coords[0])<0:q=q[::-1]
+            if np.linalg.det(coords[[1,3]]-coords[0])<0:q=q[::-1]
             a=tuple(node(*x,0) for x in q);b=tuple(node(*x,1) for x in q)
             if len(set(a+b))!=8:raise ValueError('Degenerate external cell')
             elements.extend([(5,100,a+b),(3,3,a[::-1]),(3,3,b)])
@@ -54,15 +54,8 @@ def prepare(case,kind,level,alpha,mode,ref,grid=None):
         assert np.max(np.abs(P[0,:wake+1]-P[0,-1:-wake-2:-1]))<1e-7,'Wake cut does not match'
         # Match coordinates on wake cut to round-off, not geometrical movement of foil.
         P[0,-1:-wake-2:-1]=P[0,:wake+1]
-        target=2*30*nu/.04
-        dist=np.linalg.norm(P[:,wake+2:ni-wake-2]-P[0,wake+2:ni-wake-2],axis=-1).mean(axis=1)
-        j=int(np.argmin(np.abs(dist[1:]-target)))+1
-        P=np.concatenate([P[:1],P[j:]],axis=0)
-        # Smooth radial compression only beyond 15 chords; preserve near-field coordinates.
-        origin=np.array([.5,0.]);D=P-origin;R=np.linalg.norm(D,axis=-1);outer=R>15
-        Rnew=R.copy();Rnew[outer]=15+15*np.log1p((R[outer]-15)/15)
-        P=origin+D*(Rnew/np.maximum(R,1e-30))[...,None]
-        wall={((0,i),(0,i+1)) for i in range(wake,ni-1-wake)}
+        from grid28 import cgrid
+        P,wall=cgrid(P[0,wake:ni-wake],192 if level=='standard' else 288,96 if level=='standard' else 128,2*30*nu/.04,15.,20.)
     else:
         nx=320 if level=='standard' else 640;ny=64 if level=='standard' else 96
         x=np.linspace(0,1,nx+1);first=2*30*nu/.04
@@ -85,7 +78,7 @@ functions {{
     w('constant/transportProperties',f'transportModel Newtonian; nu [0 2 -1 0 0 0 0] {nu};')
     w('constant/turbulenceProperties','simulationType RAS; RAS { RASModel kOmegaSST; turbulence on; printCoeffs on; }')
     def fld(name,dim,value,wallbc,cls='volScalarField'):
-        far=f'type freestream; freestreamValue uniform {value}; value uniform {value};' if name!='p' else 'type freestreamPressure; value uniform 0;'
+        far=f'type freestream; freestreamValue uniform {value}; value uniform {value};' if name!='p' else 'type freestreamPressure; freestreamValue uniform 0; value uniform 0;'
         extra='' if kind=='foil' else f'inlet {{type fixedValue; value uniform {value};}} outlet {{type zeroGradient;}}'
         if name=='p' and kind!='foil':extra='inlet {type zeroGradient;} outlet {type fixedValue; value uniform 0;}'
         w('0/'+name,f'dimensions {dim}; internalField uniform {value}; boundaryField {{wall {{{wallbc}}} far {{{far}}} frontBack {{type empty;}} {extra}}}',cls)
@@ -94,14 +87,14 @@ functions {{
     fld('k','[0 2 -2 0 0 0 0]',.000015,'type kqRWallFunction; value uniform .000015;')
     fld('omega','[0 0 -1 0 0 0 0]',1.,'type omegaWallFunction; value uniform 1;')
     fld('nut','[0 2 -1 0 0 0 0]',nu,'type nutUSpaldingWallFunction; value uniform 0;' if mode=='spalding' else 'type nutkWallFunction; value uniform 0;')
-    (case/'external26.json').write_text(json.dumps(dict(kind=kind,grid=level,alpha=alpha,mode=mode,nu=nu,reference=str(ref.resolve()),referenceSHA256=hashlib.sha256(ref.read_bytes()).hexdigest(),patchFaceCounts=counts,productionEnabled=False,domainConditioning='plate tangential/core refinement; foil outer coordinates compressed beyond 15 chords, domain sensitivity not established',scope='incompressible external flow benchmark; airfoil is not a submerged experimental hydrofoil'),indent=2))
+    (case/'external26.json').write_text(json.dumps(dict(kind=kind,grid=level,alpha=alpha,mode=mode,nu=nu,reference=str(ref.resolve()),referenceSHA256=hashlib.sha256(ref.read_bytes()).hexdigest(),patchFaceCounts=counts,productionEnabled=False,domainConditioning='plate tangential/core refinement; NASA wall resampled on new C-grid, radius 15 chords, domain sensitivity not established',scope='incompressible external flow benchmark; airfoil is not a submerged experimental hydrofoil'),indent=2))
 def patch(case):
     p=case/'constant/polyMesh/boundary';s=p.read_text()
     for name,typ in [('wall','wall'),('frontBack','empty')]:
         s,n=re.subn(r'(\b'+name+r'\s*\{[^}]*?\btype\s+)\w+(\s*;)',lambda m:m[1]+typ+m[2],s);assert n==1
     p.write_text(s)
 def report(case):
-    qpath=case/'external26.json';q=json.loads(qpath.read_text());ref=Path(q['reference']);log=(case/'log.simpleFoam').read_text();assert 'End' in log and not re.search(r'FOAM FATAL|floating point exception(?! trapping)',log,re.I)
+    qpath=case/'external26.json';q=json.loads(qpath.read_text());ref=Path(q['reference']);log=(case/'log.simpleFoam').read_text();assert re.search(r'^End\s*$',log,re.M) and not re.search(r'FOAM FATAL|SIGFPE received',log,re.I)
     force=next((case/'postProcessing/forceCoeffs').rglob('coefficient.dat'));a=numeric_rows(force,3);assert len(a)>=30
     # OpenCFD coefficient.dat columns Time Cd Cs Cl ... verify the actual header.
     header=next(x for x in force.read_text().splitlines() if x.startswith('#') and 'Time' in x and 'Cd' in x and 'Cl' in x)
@@ -128,4 +121,3 @@ if __name__=='__main__':
     if mode=='prepare':prepare(p,sys.argv[3],sys.argv[4],float(sys.argv[5]),sys.argv[6],Path(sys.argv[7]),Path(sys.argv[8]) if len(sys.argv)>8 else None)
     elif mode=='patch':patch(p)
     else:report(p)
-

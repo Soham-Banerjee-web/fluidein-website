@@ -1,4 +1,4 @@
-name: Flusim Adaptive27 cavity reconstruction and external wall validation
+name: Flusim Adaptive28 structured hull, control sections and junction qualification
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -18,12 +18,13 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
-          python3 -m py_compile topology27.py cavity26.py interface26.py external26.py fixed26.py gate27.py conforming20.py
+          python3 -m py_compile topology27.py cavity26.py interface26.py external26.py fixed26.py gate28.py conforming20.py
           bash -n adaptive17.sh
           python3 -B test_adaptive24.py
           python3 -B test_adaptive25.py
           python3 -B test_adaptive26.py
           python3 -B test_adaptive27.py
+          python3 -B test_adaptive28.py
   fixed-fixtures:
     needs: checks
     runs-on: ubuntu-24.04
@@ -68,7 +69,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive27-fixed-${{ matrix.topology }}-${{ matrix.shape }}-${{ matrix.panels }}
+          name: adaptive28-fixed-${{ matrix.topology }}-${{ matrix.shape }}-${{ matrix.panels }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
@@ -106,6 +107,7 @@ jobs:
           else
             git clone https://github.com/libigl/tetgen.git /tmp/tetgen26
             git -C /tmp/tetgen26 checkout --detach 4f3bfba3997f20aa1f96cfaff604313a8c2c85b6
+            python3 build28.py /tmp/tetgen26
             g++ -O0 -c /tmp/tetgen26/predicates.cxx -o /tmp/predicates27.o
               g++ -O2 /tmp/tetgen26/tetgen.cxx /tmp/predicates27.o -o /tmp/tetgen160
           fi
@@ -127,7 +129,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive27-interface-${{ matrix.backend }}
+          name: adaptive28-interface-${{ matrix.backend }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
@@ -138,48 +140,62 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: adaptive27-raw-interface-${{ matrix.backend }}
+          name: adaptive28-raw-interface-${{ matrix.backend }}
           retention-days: 3
           path: |
             flusim/benchmark/sweepCase/plc.poly
             flusim/benchmark/sweepCase/plc.1.node
             flusim/benchmark/sweepCase/plc.1.ele
             flusim/benchmark/sweepCase/plc.1.face
-  structured-hull:
+  structured-components:
     needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        panels: [24,32,48]
+        include:
+          - {kind: hull, panels: 24}
+          - {kind: hull, panels: 32}
+          - {kind: hull, panels: 48}
+          - {kind: part_rudder, panels: 48}
+          - {kind: part_rudder, panels: 72}
+          - {kind: part_rudder, panels: 96}
+          - {kind: part_elevator, panels: 48}
+          - {kind: part_aileron_port, panels: 48}
+          - {kind: part_aileron_starboard, panels: 48}
+          - {kind: junction, panels: 6}
+          - {kind: junction, panels: 10}
+          - {kind: junction, panels: 14}
     defaults:
       run:
         working-directory: flusim/benchmark
     env:
       FLOW: tow-15
       GRID: standard
+      KIND: ${{ matrix.kind }}
       PANELS: ${{ matrix.panels }}
     steps:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: flusim/benchmark
           persist-credentials: false
-      - name: Structured O-grid on actual streamlined hull
+      - name: Build and check structured component
         run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
           python3 -B adaptive17.py make aligned-double
-          python3 -c 'from pathlib import Path; import os,structured23; structured23.generate(Path("sweepCase"),int(os.environ["PANELS"]),24)'
+          python3 -B component28.py build sweepCase "$KIND" "$PANELS"
           RUN=steady17-import20-structured24 bash docker13.sh
-          python3 -B conforming20.py patch sweepCase
+          python3 -B component28.py patch sweepCase "$KIND" "$PANELS"
           RUN=steady17-check24-structured bash docker13.sh
+          python3 -B component28.py assess sweepCase "$KIND" "$PANELS"
       - name: Record independent determinant diagnostics
         if: always()
         run: if test -d sweepCase; then python3 -B quality24.py sweepCase; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive27-structured-hull-${{ matrix.panels }}
+          name: adaptive28-component-${{ matrix.kind }}-${{ matrix.panels }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
@@ -224,7 +240,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive27-channel-${{ matrix.retau }}-${{ matrix.mode }}-${{ matrix.yplus }}
+          name: adaptive28-channel-${{ matrix.retau }}-${{ matrix.mode }}-${{ matrix.yplus }}
           retention-days: 7
           path: |
             flusim/benchmark/wall25.json
@@ -278,7 +294,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive27-external-${{ matrix.kind }}-${{ matrix.grid }}-${{ matrix.alpha }}
+          name: adaptive28-external-${{ matrix.kind }}-${{ matrix.grid }}-${{ matrix.alpha }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/external26.json
@@ -289,7 +305,7 @@ jobs:
             flusim/benchmark/sweepCase/constant/polyMesh/sets/
             flusim/benchmark/sweepCase/postProcessing/
   isolated-review:
-    needs: [checks, fixed-fixtures, locked-interface]
+    needs: [checks, fixed-fixtures, locked-interface, structured-components]
     if: always() && needs.checks.result == 'success'
     runs-on: ubuntu-24.04
     steps:
@@ -299,20 +315,24 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: adaptive27-fixed-*
+          pattern: adaptive28-fixed-*
           path: flusim/benchmark/results26
       - uses: actions/download-artifact@v4
         with:
-          pattern: adaptive27-interface-*
+          pattern: adaptive28-interface-*
+          path: flusim/benchmark/results26
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: adaptive28-component-*
           path: flusim/benchmark/results26
       - name: Require fixed geometry and exact interface qualification
         working-directory: flusim/benchmark
-        run: python3 -B gate27.py results26 review27.json
+        run: python3 -B gate28.py results26 review28.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive27-review
-          path: flusim/benchmark/review27.json
+          name: adaptive28-review
+          path: flusim/benchmark/review28.json
   commissioning:
     needs: [checks, isolated-review]
     runs-on: ubuntu-24.04
@@ -330,12 +350,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: adaptive27-review
+          name: adaptive28-review
           path: flusim/benchmark/review-gate
       - name: Install TetGen
         run: |
           git clone https://github.com/libigl/tetgen.git /tmp/tetgen25
           git -C /tmp/tetgen25 checkout --detach 4f3bfba3997f20aa1f96cfaff604313a8c2c85b6
+          python3 build28.py /tmp/tetgen25
           g++ -O0 -c /tmp/tetgen25/predicates.cxx -o /tmp/predicates27.o
           g++ -O2 /tmp/tetgen25/tetgen.cxx /tmp/predicates27.o -o /tmp/tetgen160
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
@@ -343,7 +364,7 @@ jobs:
         run: |
           python3 -B adaptive17.py make aligned-double
           python3 -c 'from pathlib import Path; import surface20; surface20.repair(Path("sweepCase"))'
-          backend="$(python3 -c 'import json; q=json.load(open("review-gate/review27.json")); assert q["allowFullMeshCommissioning"]; assert q["selectedBackend"] in ("tetgen-160","tetgen-160-doubleY"); print(q["selectedBackend"])')"
+          backend="$(python3 -c 'import json; q=json.load(open("review-gate/review28.json")); assert q["allowFullMeshCommissioning"]; assert q["selectedBackend"] in ("tetgen-160","tetgen-160-doubleY"); print(q["selectedBackend"])')"
           if [[ "$backend" == tetgen-160-doubleY ]]; then export MESH26_DOUBLEY=1; fi
           MESH26_REPAIR=1 MESH25_METRIC=1 MESH25_NOOPT=1 MESH25_TRANSITION=1 MESH24_TETGEN=/tmp/tetgen160 python3 -B conforming20.py generate sweepCase hybrid "$GRID" > sweepCase/log.hybridGenerate 2>&1
           RUN=steady17-import20-hybrid24 bash docker13.sh
@@ -370,7 +391,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive27-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
+          name: adaptive28-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
@@ -403,12 +424,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: adaptive27-review
+          name: adaptive28-review
           path: flusim/benchmark/review-gate
       - name: Install TetGen
         run: |
           git clone https://github.com/libigl/tetgen.git /tmp/tetgen25
           git -C /tmp/tetgen25 checkout --detach 4f3bfba3997f20aa1f96cfaff604313a8c2c85b6
+          python3 build28.py /tmp/tetgen25
           g++ -O0 -c /tmp/tetgen25/predicates.cxx -o /tmp/predicates27.o
           g++ -O2 /tmp/tetgen25/tetgen.cxx /tmp/predicates27.o -o /tmp/tetgen160
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
@@ -416,7 +438,7 @@ jobs:
         run: |
           python3 -B adaptive17.py make aligned-double
           python3 -c 'from pathlib import Path; import surface20; surface20.repair(Path("sweepCase"))'
-          backend="$(python3 -c 'import json; q=json.load(open("review-gate/review27.json")); assert q["allowFullMeshCommissioning"]; assert q["selectedBackend"] in ("tetgen-160","tetgen-160-doubleY"); print(q["selectedBackend"])')"
+          backend="$(python3 -c 'import json; q=json.load(open("review-gate/review28.json")); assert q["allowFullMeshCommissioning"]; assert q["selectedBackend"] in ("tetgen-160","tetgen-160-doubleY"); print(q["selectedBackend"])')"
           if [[ "$backend" == tetgen-160-doubleY ]]; then export MESH26_DOUBLEY=1; fi
           MESH26_REPAIR=1 MESH25_METRIC=1 MESH25_NOOPT=1 MESH25_TRANSITION=1 MESH24_TETGEN=/tmp/tetgen160 python3 -B conforming20.py generate sweepCase hybrid "$GRID" > sweepCase/log.hybridGenerate 2>&1
           RUN=steady17-import20-hybrid24 bash docker13.sh
@@ -443,7 +465,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive27-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
+          name: adaptive28-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
