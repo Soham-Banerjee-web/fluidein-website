@@ -32,6 +32,9 @@ jobs:
           bash -n native29.sh
           python3 -B test_adaptive30.py
           python3 -B test_adaptive32.py
+          python3 -B test_adaptive33.py
+          bash -n stencil33.sh
+          python3 -m py_compile stencil33.py
       - name: Isolate mesh diagnostics from full commissioning
         id: route
         run: |
@@ -93,6 +96,50 @@ jobs:
             flusim/benchmark/sweepCase/*.json
           retention-days: 7
           if-no-files-found: error
+      - name: Preserve standard benchmark grid for the isolated native stencil check
+        if: success() && matrix.design == 'standard' && needs.checks.outputs.mode == 'replay33'
+        run: tar -cf /tmp/standard33.tar vehicle33/constant/polyMesh vehicle33/0 vehicle33/system vehicle33/assembly33.json
+      - uses: actions/upload-artifact@v4
+        if: success() && matrix.design == 'standard' && needs.checks.outputs.mode == 'replay33'
+        with:
+          name: standard33-grid
+          path: /tmp/standard33.tar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+  stencil33:
+    needs: [checks, mesh33]
+    if: needs.checks.outputs.mode == 'replay33' && needs.mesh33.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: standard33-grid
+          path: /tmp
+      - name: Build OpenFOAM donor map without advancing a flow solution
+        run: |
+          python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
+          tar -xf /tmp/standard33.tar
+          docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb stencil33.sh
+          python3 -B stencil33.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stencil33-neutral
+          path: |
+            flusim/benchmark/vehicle33/assembly33.json
+            flusim/benchmark/vehicle33/stencil33.json
+            flusim/benchmark/vehicle33/log.stencil
+            flusim/benchmark/vehicle33/native33.*
+          retention-days: 7
   walls33:
     needs: checks
     if: contains(fromJSON('["walls33","pilots33","all33","commission"]'), needs.checks.outputs.mode)

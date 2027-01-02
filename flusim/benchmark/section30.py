@@ -47,6 +47,9 @@ def generate_trial(case,n=24,nr=18,strength=.2,name='hull',theta=1.28,blend=1.,s
             if ridge:
                 # Follow the sharp, opposite-signed edges from the two span tips
                 # to the adjacent chord station. Direction only, still ray-hit the STL.
+                # Distribute the opposite-side turn over the shoulder. Fitted
+                # on the manufactured elevator only, never deform the input.
+                sy-=max(sz,0.)*np.sign(u)*.20*np.exp(-((abs(u)-.64)/.175)**2)
                 sy-=min(sz,0.)*np.sign(u)*tipSlope*np.clip((abs(u)-.74)/.14,0.,1.)
             d=np.array([sz*np.cos(theta*u),np.sin(theta*u),sy*np.cos(theta*u)])*scale
         elif span and scale.argmax()==1:d=np.roll(d/scale,1)*scale

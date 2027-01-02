@@ -164,12 +164,22 @@ def review(root):
         and number(r'Number of regions:\s*(\d+)')==5)
     q['faceWarnings']=dict(concave=number(r'There are (\d+) faces with concave angles') or 0,
                            warped=number(r'There are (\d+) faces with ratio between projected and actual area') or 0)
+    def metric(token):
+        hit=re.search(re.escape(token)+r'\s*([+0-9.eE-]+)',log)
+        require(hit,'Missing native metric '+token)
+        return float(hit[1])
+    q['quality']=dict(maxNonOrtho=metric('Mesh non-orthogonality Max:'),maxSkew=metric('Max skewness ='),
+                      minDet=metric('Cell determinant (wellposedness) : minimum:'),
+                      minWeight=metric('Face interpolation weight : minimum:'),minRatio=metric('Face volume ratio : minimum:'))
     q['nativeMeshOK']=ok
     p.write_text(json.dumps(q,indent=2,allow_nan=False))
     print('ASSEMBLY33','native geometry',ok)
     require(ok,'Native geometry or region count failed')
     require(q['overlap']['complete'],'Geometric overlap incomplete')
     require(not any(q['faceWarnings'].values()),'Unexpected concave or warped faces')
+    z=q['quality']
+    require(0<=z['maxNonOrtho']<=65 and 0<=z['maxSkew']<=4 and z['minDet']>=.001 and
+            z['minWeight']>=.05 and z['minRatio']>=.01,'Strict mesh criteria failed')
 
 if __name__=='__main__':
     if sys.argv[1]=='generate':generate(Path('sweepCase'),Path('vehicle33'),sys.argv[2])
