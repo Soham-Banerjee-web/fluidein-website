@@ -73,6 +73,11 @@ def generate(case,n=24,nr=64,axial=1.,focus=.35,first=.00107):
     s+=.23*(R-1)*(np.exp(-i/float(div[0]))-np.exp(-(nx-i)/float(div[-1])))
     s[i==0]=.23*R[i==0];s[i==nx]=np.pi+1.04-.23*R[i==nx]
     phi=np.arctan2(v,u)
+    if isinstance(focus,tuple):
+        # Concentrate cells across the aileron thickness without coarsening
+        # the rudder and elevator donor band. The support is fixed in s.
+        ufocus=np.clip((s-1.15)/.31,0,1)*np.clip((2.36-s)/.50,0,1)
+        focus=focus[0]+(focus[1]-focus[0])*ufocus**2*(3-2*ufocus)
     phi-=focus*.25*np.sin(4*phi)*np.minimum(1,i/22)*np.minimum(1,(nx-i)/22)
     y,z=np.cos(phi),np.sin(phi)
     a=np.clip(s,0,np.pi/2);b=np.clip(s-np.pi/2-1.04,0,np.pi/2)

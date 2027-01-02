@@ -45,6 +45,9 @@ if [[ "$TRIAL33" == weights33 ]]; then
         done
     done
     cp /tmp/unaltered system/fvSchemes
+elif [[ "$TRIAL33" == band33 ]]; then
+    echo 'oversetInterpolation { method inverseDistance; searchBox (-1.26 -.43 -.30) (1.26 .43 .40); searchBoxDivisions (1260 430 350); }' >>system/fvSchemes
+    /tmp/stencilProbe33 -debug-switch inverseDistance=1 2>&1 | tee log.stencil
 else
     echo 'oversetInterpolation { method inverseDistance; searchBoxDivisions (320 192 192); }' >>system/fvSchemes
     /tmp/stencilProbe33 2>&1 | tee log.stencil
