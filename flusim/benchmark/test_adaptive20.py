@@ -21,7 +21,7 @@ class Tests(unittest.TestCase):
             c.poly(p/'plc.poly',pts,facets,holes)
             self.assertTrue((p/'plc.poly').stat().st_size>1000)
             m,pts,facets,holes,shells,rows,_=c.prepare(p,'hybrid','standard')
-            self.assertTrue(all(q['layers']==10 for q in rows.values()))
+            self.assertTrue(all(q['layers']>=10 for q in rows.values()))
             self.assertTrue(all(q['stackM']>0 for q in rows.values()))
     def test_temporal_dictionary(self):
         with tempfile.TemporaryDirectory() as d:
@@ -45,3 +45,4 @@ class Tests(unittest.TestCase):
             structured20.generate(p,16,3,2)
             q=json.loads((p/'structured20.json').read_text());self.assertEqual(q['cells'],96)
 if __name__=='__main__':unittest.main()
+

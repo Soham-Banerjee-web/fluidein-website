@@ -46,8 +46,15 @@ def prepare(case,mode,grid):
         p,f,repair=s.read(tri/(name+'.stl'));p,f=s.subdivide(p,f,levels)
         holes.append(s.seed(p,f))
         q=meta['mesh']['wallPlan13']['patches'][name]
-        first=q['firstLayerM'];growth=1.15 if name=='part_rudder' else 1.20
-        layers=10;heights=[0.]
+        first=q['firstLayerM'];growth=1.20
+        # Grow progressively into the core rather than ending after ten tiny layers.
+        # Keep first height fixed and maintain a quarter-gap clearance budget.
+        cap=.25*q['minimumGapM'] if q.get('minimumGapM') else .005
+        target=min(q.get('localCellM',.003)*.35,cap/5)
+        layers=10
+        while layers<32 and first*growth**(layers-1)<target and first*(growth**(layers+1)-1)/(growth-1)<=cap:
+            layers+=1
+        heights=[0.]
         for k in range(layers):heights.append(heights[-1]+first*growth**k)
         if mode=='tetra':heights=[0.]
         need(heights[-1]<=.25*q['minimumGapM'] if q.get('minimumGapM') else True,'Layer stack consumes clearance')
@@ -64,9 +71,10 @@ def prepare(case,mode,grid):
                 n=s.unit(s.cross(s.sub(b,a),s.sub(c,a)))
                 projection.append(sum(s.dot(normal[j],n) for j in face)/3)
         diagnostics[name]=dict(repair=repair,faces=len(f),maxEdgeM=maxedge,layers=len(heights)-1,
-            stackM=heights[-1],firstLayerM=first,growth=growth,
+            stackM=heights[-1],firstLayerM=first,growth=growth,transitionTargetM=target,outerLayerM=first*growth**(layers-1),
             projectedMeanStackM=heights[-1]*sum(projection)/len(projection) if projection else 0.,
-            projectedMinFirstLayerM=first*min(projection) if projection else 0.)
+            projectedMinFirstLayerM=first*min(projection) if projection else 0.,
+            projectedCoverageFraction=sum(x>=.15 for x in projection)/len(projection) if projection else 0.)
         # Positive signed tetra partitions of every proposed prism.
         for k in range(len(heights)-1):
             for face in f:
@@ -104,9 +112,12 @@ def generate(case,mode,grid):
     poly(case/'plc.poly',p,faces,holes)
     dump(case/'geometry20.json',rows)
     # -Y on hybrid preserves every prism/tetra interface node and triangle.
-    opts='-pq1.6a'+str(limit)+'S1500000'+('Y' if mode=='hybrid' else '')
+    opts='-pq1.4/10a'+str(limit)+'S1500000'+('Y' if mode=='hybrid' else '')
     subprocess.run(['tetgen',opts,'plc.poly'],cwd=case,check=True,timeout=1800)
     pts,tet,boundary=readmesh(case)
+    import optimize21
+    pts,tet,opt=optimize21.improve(pts,tet,boundary)
+    dump(case/'optimization21.json',opt)
     names={1:(2,'inlet'),2:(2,'outlet'),3:(2,'farField'),100:(3,'fluid')}
     names.update({marker:(2,name) for name,(marker,*_) in shells.items()})
     elems=[]
@@ -149,7 +160,7 @@ def generate(case,mode,grid):
             plan[name].update(layers=row['layers'],growth=row['growth'],stackM=row['stackM'],
                               lastLayerM=row['firstLayerM']*row['growth']**(row['layers']-1))
             mesh['patchTargets'][name]['cell']=row['maxEdgeM']
-        mesh['wallPlan13']['requestedLayers']=10
+        mesh['wallPlan13']['requestedLayers']=max(row['layers'] for row in rows.values())
         meta.update(meshFamily='hybrid20',retryProfile='tetgen-prism20',numerics='conforming tetra-prism; steady SST; existing projected initialization')
         mesh['meshFamily']='hybrid20'
         dump(case/'condition.json',meta)
@@ -179,6 +190,7 @@ def seal(case):
     need(expected<=counts.keys() and all(counts[k]>0 for k in expected) and not any(v for k,v in counts.items() if k not in expected),'Unexpected boundary')
     if q['mode']=='hybrid':
         need(q['prisms']==sum(x['faces']*x['layers'] for x in q['walls'].values()),'Incomplete prism stacks')
+        need(all(x['projectedCoverageFraction']>=.99 for x in q['walls'].values()),'Less than 99% projected first-layer coverage')
         need(all(counts[k]==x['faces'] and x['layers']>=10 and .75*x['stackM']<=x['projectedMeanStackM']<=1.15*x['stackM'] for k,x in q['walls'].items()),'Wall face/layer or projected thickness mismatch')
         # OpenFOAM's imported cell topology must corroborate construction.
         hit=re.search(r'(?m)^\s*prisms:\s*(\d+)',log)
@@ -192,3 +204,4 @@ if __name__=='__main__':
     elif action=='patch':patch(case)
     elif action=='seal':seal(case)
     else:raise ValueError(action)
+

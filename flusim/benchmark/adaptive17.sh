@@ -102,8 +102,9 @@ if [[ "$RUN" == steady17-core-* ]]; then
   tar -cf core-ranks.tar processor[0-9]*
 elif [[ "$RUN" == steady17-poly20-* ]]; then
   require_options polyDualMesh -overwrite
-  checkMesh > log.polyInputCheck 2>&1
+  checkMesh -allTopology -allGeometry -writeSets vtk > log.polyInputCheck 2>&1
   grep -q "Mesh OK." log.polyInputCheck
+  ! grep -Eq "Failed [1-9][0-9]* mesh checks?" log.polyInputCheck
   polyDualMesh 60 -overwrite > log.polyDualMesh 2>&1
   checkMesh -allTopology -allGeometry -writeSets vtk > log.polyCheck 2>&1
   grep -q "Mesh OK." log.polyCheck
