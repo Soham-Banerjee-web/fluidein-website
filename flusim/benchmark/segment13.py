@@ -99,8 +99,10 @@ def restart_precision(case,last):
     need(len(names)==1,'Ranks have inconsistent time directory names')
     name=names.pop()
     need(near(float(name),last['end']),'Restart time differs')
-    choices=[n for n in range(1,18) if format(float(name),f'.{n}g')==name
-             and format(last['end'],f'.{n}g')==name]
+    # The log's rotor timestamp is rounded independently of the actual
+    # binary checkpoint. latestTime reads the directory name, not the log.
+    # Verify clock agreement first; reproduce the directory's exact spelling.
+    choices=[n for n in range(1,18) if format(float(name),f'.{n}g')==name]
     need(bool(choices),'Cannot reproduce restart directory '+name)
     return max(choices)
 
@@ -302,4 +304,5 @@ if __name__=='__main__':
     if args.action=='begin': begin(args.case,args.until)
     elif args.action=='seal': seal(args.case,args.tar)
     else: verify(args.case,read(args.case/STATE))
+
 

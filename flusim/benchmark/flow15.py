@@ -78,7 +78,8 @@ def report(case):
     q=dict(schema='flusim.benchmark.steady.v1',flow=m['pose'],grid=m['grid'],condition=m['condition'],
            archiveSha256=m['archiveSha256'],experimentalValidation=False,passed=False,issues=[],retryProfile=m.get('retryProfile','original'),
            commit=os.getenv('GITHUB_SHA'),runId=os.getenv('GITHUB_RUN_ID'),
-           numerics='steady k-omega SST, bounded upwind, fixed geometry and prescribed disk if powered')
+           numerics=m.get('numerics','steady k-omega SST, bounded upwind, fixed geometry and prescribed disk if powered'),
+           meshFamily=m.get('meshFamily','edge-fin'))
     try:
         mesh=study13.mesh_read(case,m);q.update(mesh=mesh,cells=mesh['cells'])
         if not mesh['layerPassed']:q['issues'].append(mesh['layerFailure'])
@@ -105,4 +106,5 @@ if __name__=='__main__':
         q=report(CASE)
         if os.getenv('STRICT_RETRY')=='1' and not q['passed']:raise SystemExit(2)
     else:raise SystemExit('Unknown action')
+
 

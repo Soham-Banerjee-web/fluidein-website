@@ -1,4 +1,4 @@
-name: Flusim failed-case recovery and strict numerical checks
+name: Flusim public balanced mesh and restart recovery
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -9,22 +9,19 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: flusim/benchmark
     steps:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: flusim/benchmark
           persist-credentials: false
-      - run: |
-          python3 -m py_compile flow15.py startup15.py compare_flow15.py
-          bash -n flow15.sh docker13.sh
+      - name: Check restart, mesh families and analysis
+        working-directory: flusim/benchmark
+        run: |
+          python3 -m py_compile flow16.py startup16.py segment13.py compare_flow15.py
+          bash -n flow16.sh startup16.sh docker13.sh run13.sh
+          python3 -B test_recovery16.py
           python3 -B test_compare_flow15.py
-          FLOW=tow-15 GRID=standard RETRY_PROFILE=compact python3 -B flow15.py make
-          rm -rf sweepCase
-          FLOW=oblique-controls GRID=finer RETRY_PROFILE=compact-thin python3 -B flow15.py make
-  steady-retry:
+  steady-1:
     needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 355
@@ -32,25 +29,12 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        include:
-          - flow: tow-15
-            grid: fine
-          - flow: tow-20
-            grid: fine
-          - flow: tow-20
-            grid: standard
-          - flow: tow-15
-            grid: standard
-          - flow: tow-15
-            grid: finer
-          - flow: tow-10
-            grid: standard
-          - flow: oblique-trim
-            grid: standard
+        flow: [tow-10, tow-15, tow-20, oblique-trim, oblique-controls]
+        grid: [standard, fine, finer]
     env:
       FLOW: ${{ matrix.flow }}
       GRID: ${{ matrix.grid }}
-      STRICT_RETRY: '1'
+      RUN: steady16-solve-${{ matrix.flow }}-${{ matrix.grid }}
     defaults:
       run:
         working-directory: flusim/benchmark
@@ -59,14 +43,13 @@ jobs:
         with:
           sparse-checkout: flusim/benchmark
           persist-credentials: false
-      - name: Try revised prism stacks before CFD
+      - name: Build and qualify independent hull and fin mesh levels
         run: |
           set -eo pipefail
           mkdir -p rejected-mesh
-          for profile in compact compact-thin; do
-            RETRY_PROFILE="$profile" python3 -B flow15.py make
-            if RUN="steady-mesh-$FLOW-$GRID" bash docker13.sh && python3 -B flow15.py mesh-gate; then
-              echo "Qualified mesh: $profile"
+          for profile in balanced balanced-alt; do
+            PROFILE="$profile" python3 -B flow16.py make
+            if RUN="steady16-mesh-$FLOW-$GRID" bash docker13.sh && python3 -B flow16.py mesh-gate; then
               touch mesh-qualified
               break
             fi
@@ -76,37 +59,199 @@ jobs:
             rm -rf sweepCase
           done
           test -f mesh-qualified
-      - name: Run conservative SIMPLE solver
-        run: RUN="steady-solve-$FLOW-$GRID" bash docker13.sh
-      - name: Check complete run without lowering acceptance thresholds
+      - name: Solve one checkpointed steady segment
+        if: success()
+        run: |
+          python3 -B flow16.py begin
+          bash docker13.sh
+          python3 -B flow16.py seal
+          if ! test -f next.tar; then python3 -B flow16.py report; fi
+      - name: Record status
         if: always()
         run: |
-          for f in sweepCase/log.*; do if test -f "$f"; then echo "$f"; tail -80 "$f" | cut -c1-220; fi; done
-          test -f mesh-qualified
-          python3 -B flow15.py report
+          cat sweepCase/steady16.json || true
+          for f in sweepCase/log.*; do if test -f "$f"; then echo "$f"; tail -30 "$f"; fi; done
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('flusim/benchmark/next.tar') != ''
+        with:
+          name: steady-checkpoint-${{ matrix.flow }}-${{ matrix.grid }}-1
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('flusim/benchmark/sweepCase/point.json') != ''
+        with:
+          name: steady-final-${{ matrix.flow }}-${{ matrix.grid }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/postProcessing/
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/system/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: retry-steady-${{ matrix.flow }}-${{ matrix.grid }}
+          name: steady-evidence-${{ matrix.flow }}-${{ matrix.grid }}-1
           retention-days: 7
           path: |
             flusim/benchmark/rejected-mesh/
             flusim/benchmark/sweepCase/*.json
             flusim/benchmark/sweepCase/log.*
-            flusim/benchmark/sweepCase/postProcessing/
-            flusim/benchmark/sweepCase/system/
-            flusim/benchmark/sweepCase/constant/polyMesh/boundary
-  startup-retry:
-    needs: checks
+            flusim/benchmark/sweepCase/steady16-history/*/log.simpleFoam
+  steady-2:
+    needs: [checks, steady-1]
+    if: always() && needs.checks.result == 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 290
+    timeout-minutes: 355
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
-        variant: [initial-half, courant-half]
+        flow: [tow-10, tow-15, tow-20, oblique-trim, oblique-controls]
+        grid: [standard, fine, finer]
     env:
-      RUN: startup-${{ matrix.variant }}
+      FLOW: ${{ matrix.flow }}
+      GRID: ${{ matrix.grid }}
+      RUN: steady16-solve-${{ matrix.flow }}-${{ matrix.grid }}
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        id: restore
+        continue-on-error: true
+        with:
+          name: steady-checkpoint-${{ matrix.flow }}-${{ matrix.grid }}-1
+          path: flusim/benchmark
+      - name: Restore exact verified checkpoint if available
+        if: steps.restore.outcome == 'success'
+        run: tar -xf next.tar && rm next.tar && touch mesh-qualified
+      - name: Solve one checkpointed steady segment
+        if: steps.restore.outcome == 'success'
+        run: |
+          python3 -B flow16.py begin
+          bash docker13.sh
+          python3 -B flow16.py seal
+          if ! test -f next.tar; then python3 -B flow16.py report; fi
+      - name: Record status
+        if: always()
+        run: |
+          cat sweepCase/steady16.json || true
+          for f in sweepCase/log.*; do if test -f "$f"; then echo "$f"; tail -30 "$f"; fi; done
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('flusim/benchmark/next.tar') != ''
+        with:
+          name: steady-checkpoint-${{ matrix.flow }}-${{ matrix.grid }}-2
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('flusim/benchmark/sweepCase/point.json') != ''
+        with:
+          name: steady-final-${{ matrix.flow }}-${{ matrix.grid }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/postProcessing/
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/system/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: steady-evidence-${{ matrix.flow }}-${{ matrix.grid }}-2
+          retention-days: 7
+          path: |
+            flusim/benchmark/rejected-mesh/
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/steady16-history/*/log.simpleFoam
+  steady-3:
+    needs: [checks, steady-2]
+    if: always() && needs.checks.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        flow: [tow-10, tow-15, tow-20, oblique-trim, oblique-controls]
+        grid: [standard, fine, finer]
+    env:
+      FLOW: ${{ matrix.flow }}
+      GRID: ${{ matrix.grid }}
+      RUN: steady16-solve-${{ matrix.flow }}-${{ matrix.grid }}
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        id: restore
+        continue-on-error: true
+        with:
+          name: steady-checkpoint-${{ matrix.flow }}-${{ matrix.grid }}-2
+          path: flusim/benchmark
+      - name: Restore exact verified checkpoint if available
+        if: steps.restore.outcome == 'success'
+        run: tar -xf next.tar && rm next.tar && touch mesh-qualified
+      - name: Solve one checkpointed steady segment
+        if: steps.restore.outcome == 'success'
+        run: |
+          python3 -B flow16.py begin
+          bash docker13.sh
+          python3 -B flow16.py seal
+          if ! test -f next.tar; then python3 -B flow16.py report; fi
+      - name: Record status
+        if: always()
+        run: |
+          cat sweepCase/steady16.json || true
+          for f in sweepCase/log.*; do if test -f "$f"; then echo "$f"; tail -30 "$f"; fi; done
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('flusim/benchmark/next.tar') != ''
+        with:
+          name: steady-checkpoint-${{ matrix.flow }}-${{ matrix.grid }}-3
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('flusim/benchmark/sweepCase/point.json') != ''
+        with:
+          name: steady-final-${{ matrix.flow }}-${{ matrix.grid }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/postProcessing/
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/system/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: steady-evidence-${{ matrix.flow }}-${{ matrix.grid }}-3
+          retention-days: 7
+          path: |
+            flusim/benchmark/rejected-mesh/
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/steady16-history/*/log.simpleFoam
+  startup-1:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        variant: [base, initial-half, courant-half, both-half]
+    env:
       VARIANT: ${{ matrix.variant }}
+      RUN: startup16-${{ matrix.variant }}
     defaults:
       run:
         working-directory: flusim/benchmark
@@ -121,27 +266,264 @@ jobs:
           path: flusim/benchmark
           github-token: ${{ github.token }}
           run-id: 53175060728
-      - name: Reuse identical qualified mesh and clock setup
+      - name: Reuse the qualified common mesh and initialize the four clock variants
+        run: tar -xf common-start.tar && rm common-start.tar && python3 -B startup16.py prepare
+      - name: Continue fine-grid startup
+        if: success()
         run: |
-          tar -xf common-start.tar
-          python3 -B startup15.py configure
-          python3 -c 'import json; q=json.load(open("sweepCase/startup15.json")); assert q["meshSha256"]=="adf5f03b025e99ea627c51aae702ea275804e054bffa370959a6a754f9d63a08" and q["cells"]==4530208'
-      - name: Run transient startup with package mirror retries
-        run: bash docker13.sh
-      - name: Report observed startup
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          if ! test -f next.tar; then python3 -B startup16.py report; fi
+      - name: Observe progress
         if: always()
         run: |
-          test -f sweepCase/log.pimpleFoam
-          tail -60 sweepCase/log.pimpleFoam
-          python3 -B startup15.py report
-          python3 -c 'import json; assert json.load(open("sweepCase/point.json"))["complete"]'
+          cat sweepCase/checkpoint13.json || true
+          if test -f sweepCase/log.pimpleFoam; then tail -40 sweepCase/log.pimpleFoam; fi
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('flusim/benchmark/next.tar') != ''
+        with:
+          name: startup-checkpoint-${{ matrix.variant }}-1
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: retry-startup-${{ matrix.variant }}
+          name: startup-evidence-${{ matrix.variant }}-1
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
             flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
             flusim/benchmark/sweepCase/postProcessing/
-            flusim/benchmark/sweepCase/system/controlDict
+  startup-2:
+    needs: [checks, startup-1]
+    if: always() && needs.checks.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        variant: [base, initial-half, courant-half, both-half]
+    env:
+      VARIANT: ${{ matrix.variant }}
+      RUN: startup16-${{ matrix.variant }}
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        id: restore
+        continue-on-error: true
+        with:
+          name: startup-checkpoint-${{ matrix.variant }}-1
+          path: flusim/benchmark
+      - name: Restore checked state
+        if: steps.restore.outcome == 'success'
+        run: tar -xf next.tar && rm next.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue fine-grid startup
+        if: steps.restore.outcome == 'success'
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          if ! test -f next.tar; then python3 -B startup16.py report; fi
+      - name: Observe progress
+        if: always()
+        run: |
+          cat sweepCase/checkpoint13.json || true
+          if test -f sweepCase/log.pimpleFoam; then tail -40 sweepCase/log.pimpleFoam; fi
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('flusim/benchmark/next.tar') != ''
+        with:
+          name: startup-checkpoint-${{ matrix.variant }}-2
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: startup-evidence-${{ matrix.variant }}-2
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  startup-3:
+    needs: [checks, startup-2]
+    if: always() && needs.checks.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        variant: [base, initial-half, courant-half, both-half]
+    env:
+      VARIANT: ${{ matrix.variant }}
+      RUN: startup16-${{ matrix.variant }}
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        id: restore
+        continue-on-error: true
+        with:
+          name: startup-checkpoint-${{ matrix.variant }}-2
+          path: flusim/benchmark
+      - name: Restore checked state
+        if: steps.restore.outcome == 'success'
+        run: tar -xf next.tar && rm next.tar && python3 -B segment13.py verify sweepCase
+      - name: Continue fine-grid startup
+        if: steps.restore.outcome == 'success'
+        run: |
+          python3 -B segment13.py begin sweepCase
+          bash docker13.sh
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          if ! test -f next.tar; then python3 -B startup16.py report; fi
+      - name: Observe progress
+        if: always()
+        run: |
+          cat sweepCase/checkpoint13.json || true
+          if test -f sweepCase/log.pimpleFoam; then tail -40 sweepCase/log.pimpleFoam; fi
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('flusim/benchmark/next.tar') != ''
+        with:
+          name: startup-checkpoint-${{ matrix.variant }}-3
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: startup-evidence-${{ matrix.variant }}-3
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  propeller-2:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      RUN: vp-48-rotor-4
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: resume-vp48-d4-recover-1
+          path: flusim/benchmark
+          github-token: ${{ github.token }}
+          run-id: 53174548631
+      - name: Verify checkpoint and resume fixed-step isolated propeller
+        run: |
+          tar -xf next.tar
+          rm next.tar
+          python3 -B segment13.py verify sweepCase
+          python3 -B segment13.py begin sweepCase --until "$(python3 -c 'print(6/23)')"
+          bash docker13.sh
+          python3 -B segment13.py seal sweepCase --tar next.tar
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('flusim/benchmark/next.tar') != ''
+        with:
+          name: propeller-checkpoint-2
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: propeller-evidence-2
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  propeller-3:
+    needs: propeller-2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      RUN: vp-48-rotor-4
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: propeller-checkpoint-2
+          path: flusim/benchmark
+      - name: Verify checkpoint and resume fixed-step isolated propeller
+        run: |
+          tar -xf next.tar
+          rm next.tar
+          python3 -B segment13.py verify sweepCase
+          python3 -B segment13.py begin sweepCase --until "$(python3 -c 'print(9/23)')"
+          bash docker13.sh
+          python3 -B segment13.py seal sweepCase --tar next.tar
+          python3 -B vp1304.py report
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('flusim/benchmark/next.tar') != ''
+        with:
+          name: propeller-checkpoint-3
+          retention-days: 7
+          compression-level: 1
+          path: flusim/benchmark/next.tar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: propeller-evidence-3
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/history13/*/log.pimpleFoam
+            flusim/benchmark/sweepCase/postProcessing/
+  review:
+    needs: [checks, steady-1, steady-2, steady-3]
+    if: always() && needs.checks.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: steady-final-*
+          path: flusim/benchmark/results
+      - name: Evaluate two adjacent grid comparisons for each condition
+        working-directory: flusim/benchmark
+        run: mkdir -p results && python3 -B compare_flow15.py results --out convergence.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: convergence-review
+          path: flusim/benchmark/convergence.json

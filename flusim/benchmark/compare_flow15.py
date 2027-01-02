@@ -54,6 +54,12 @@ def aggregate(root):
             try:
                 a,wa=verified[(name,coarse)];b,wb=verified[(name,fine)]
                 need(b['cells']>a['cells'],'Mesh count did not increase')
+                need(a.get('meshFamily','edge-fin')==b.get('meshFamily','edge-fin')
+                     and a.get('retryProfile','original')==b.get('retryProfile','original'),
+                     'Different mesh families or prism recipes; repeat on a consistent family')
+                if a.get('meshFamily')=='balanced16':
+                    need(all(b['mesh']['patchTargets'][p]['cell']<t['cell']
+                             for p,t in a['mesh']['patchTargets'].items()),'Local wall spacing did not decrease')
                 neutral=None
                 if name=='oblique-controls':
                     neutral=tuple(verified[('oblique-trim',g)][0]['point'] for g in (coarse,fine))
@@ -87,3 +93,4 @@ if __name__=='__main__':
     print('Numerical reference study:',q['individualPassed'],'of',q['planned'],
           'allSpatialChecksPassed:',q['allSpatialChecksPassed'])
     if not q['allSpatialChecksPassed']:raise SystemExit(2)
+

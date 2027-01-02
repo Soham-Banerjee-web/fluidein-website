@@ -1,0 +1,11 @@
+# Public AUV numerical-recovery study
+
+The prior smaller prism stacks failed hull coverage, and two fine-grid appendages averaged under 8/10 layers. A finer grid passed the mesh checks and diverged in GAMG pressure correction. Four common-mesh transient startup tests reached only 0.00119–0.00215 s before runner timeout. The isolated propeller checkpoint name differed from its rounded logged rotor timestamp.
+
+This study preserves the public benchmark geometry, flow conditions, k-omega SST equations, upwind discretization and original acceptance criteria. Hull and fin refinement offsets are independent (+1 and +2); for all three levels each physical surface target shrinks. The near-wall target is 0.45 (alternate 0.6) with 18 (alternate 16) layers; these are *design* estimates, not solved y+. Exact layer attainment must pass before solving. Mesh caps are 4.8/6.5/8 million cells. Potential-flow initialization and unscaled GAMG correction with bounded pressure iterations are experimental stability measures, not guaranteed corrections. No failed solver output is released.
+
+A clean abort writes a checkpoint before the runner cutoff. The next job verifies its digest and all ranks' saved fields, then stitches iteration/monitor records only if contiguous. Three segments are provisioned for each of the 15 steady points and each of four startup diagnostics (final startup target 0.03 s, same mesh SHA). No mesh independence is inferred from completion; the review requires two consecutive accepted comparisons, consistent recipes, decreasing local spacing and increasing cell count. Unfinished checkpoints or failed mesh/clock gates remain rejected, and further restart/refinement may be necessary.
+
+The isolated VP1304 48-cell/D, quarter-step study resumes at the saved first 2400 steps; the next two fixed-step segments preserve the physical window. A rounded log may never be used to rename restart directories. Convergence of the complete isolated wake study must be checked against previous independent time steps.
+
+All data are numerical benchmark evidence only, except the separately identified isolated propeller experimental comparison. No full vehicle measurements or private software are published.

@@ -1,5 +1,7 @@
 source /usr/lib/openfoam/openfoam2606/etc/bashrc
 set -e
+if [[ "$RUN" == steady16-* ]]; then exec bash flow16.sh; fi
+if [[ "$RUN" == startup16-* ]]; then exec bash startup16.sh; fi
 if [[ "$RUN" == steady-* ]]; then exec bash flow15.sh; fi
 if [[ "$RUN" == startup-* ]]; then exec bash startup15.sh; fi
 if [[ "$RUN" != mesh-* && "$RUN" != vp-*-disk-* ]]; then command -v wmake; fi
@@ -43,3 +45,4 @@ timeout 18700 mpirun --oversubscribe -np 4 pimpleFoam -parallel > log.pimpleFoam
 
 
 test ! -f collapse.txt
+
