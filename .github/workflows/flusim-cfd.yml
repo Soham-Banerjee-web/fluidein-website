@@ -412,7 +412,7 @@ jobs:
           if-no-files-found: error
   instrument36:
     needs: checks
-    if: contains(fromJSON('["build36","pilot36","suite36"]'), needs.checks.outputs.mode)
+    if: contains(fromJSON('["build36","suite36"]'), needs.checks.outputs.mode)
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     defaults:

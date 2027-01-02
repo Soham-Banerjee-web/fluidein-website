@@ -15,7 +15,8 @@ fi
 test -s "$src/pEqn.H"
 cp -r "$src" /tmp/flusim36
 cd /tmp/flusim36
-sha256sum pEqn.H UEqn.H overPimpleDyMFoam.C | tee /study/upstream36.sha256
+bash /study/probe36.sh > /study/upstream36.sha256
+sha256sum -c /study/upstream36.sha256
 sed -i 's|^EXE[[:space:]]*=.*|EXE = /study/flusimFoam36|' Make/files
 sed -i "s| -I\.\. | -I$src/.. |" Make/options
 test "$(grep -c 'rAU\*fvc::reconstruct((pEqn.flux())/rAUf)' pEqn.H)" = 1
@@ -24,9 +25,9 @@ test "$(grep -c 'phi = phiHbyA - pEqn.flux();' pEqn.H)" = 1
 # independent force balance. Keep the pressure-equation face flux unchanged.
 sed -i '/phi = phiHbyA - pEqn.flux();/c\        #include "projection36.H"' pEqn.H
 sed -i 's|rAU\*fvc::reconstruct((pEqn.flux())/rAUf)|rAU*fvc::grad(p)|' pEqn.H
-cp /study/projection36.H .
+cp /study/projection36.H /study/fixed36.H .
+test "$(grep -c 'runTime.write();' overPimpleDyMFoam.C)" = 1
+sed -i '/runTime.write();/i\        #include "fixed36.H"' overPimpleDyMFoam.C
 grep -q 'rAU\*fvc::grad(p)' pEqn.H
-# Verify installed names for optional overset pressure controls.
-grep -nE 'zoneId|fluxCorrection|massCorrection|[Mm]ass[Cc]orrect' "$FOAM_SRC/overset/lnInclude/oversetFvPatchField.C" "$FOAM_SRC/overset/lnInclude/readOversetDyMControls.H" || true
 wmake
 test -s /study/flusimFoam36
