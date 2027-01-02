@@ -83,13 +83,26 @@ def generate(case,n=24,nr=64,axial=1.,focus=.35,first=.00107):
     wall=project(tri,directions)
     require(np.max(np.linalg.norm(wall-directions,axis=1))<.03,'Outside survey shape envelope')
     # Smoothly turn the extrusion toward the far field to limit grazing angles.
-    theta=np.interp(s,knot,np.pi*np.array([0,.05,.114,.177,.25,.305,.37,.686,.788,.946,1.]))
+    theta=np.interp(s,knot,np.pi*np.array([0,.062,.133,.185,.25,.305,.37,.686,.788,.946,1.]))
     c=np.cos(theta);st=np.sin(theta)
     ray=np.c_[-c,st*y,st*z]
     D=5.4
     h=heights(nr,first,D)
     offset=h[None,:]*(1+1.56*np.maximum(c[:,None],0.)**3*(h[None,:]/D)**.72)
-    coords=wall[:,None,:]+offset[:,:,None]*ray[:,None,:]
+    # Correct the projected wall distance where an extrusion ray is oblique.
+    # Blend the correction out before the far field. Never displace a wall node.
+    dx=np.where(s<np.pi/2,.86*np.sin(a),np.where(s>np.pi/2+1.04,.40*np.cos(b),1.))
+    dr=.16*(np.cos(a)-np.sin(b))
+    cosine=(c*dr+st*dx)/np.hypot(dx,dr)
+    require(cosine.min()>.5,'Grazing extrusion')
+    offset+=h[None,:]*(1/cosine[:,None]-1)*np.exp(-h[None,:]/.025)
+    require((np.diff(offset,axis=1)>0).all(),'Folded projection correction')
+    # Restore wider angular spacing downstream without making the near-cap
+    # extrusion more oblique. The same end planes are retained at both levels.
+    far=np.interp(s,knot,np.pi*np.array([0,.05,.114,.177,.25,.305,.37,.686,.788,.946,1.]))
+    farRay=np.c_[-np.cos(far),np.sin(far)*y,np.sin(far)*z]
+    blend=(1-np.exp(-h/.08))[None,:,None]
+    coords=wall[:,None,:]+offset[:,:,None]*(ray[:,None,:]+(farRay-ray)[:,None,:]*blend)
     area=np.cross(wall[f[:,2]]-wall[f[:,0]],wall[f[:,3]]-wall[f[:,1]])*.5
     vol=np.einsum('ij,ij->i',area,wall[f].mean(axis=1)).sum()/3
     stl=np.einsum('ij,ij->i',np.cross(tri[:,1],tri[:,2]),tri[:,0]).sum()/6

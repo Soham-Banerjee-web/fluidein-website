@@ -5,7 +5,7 @@ import numpy as np
 import surface20 as s
 from conforming20 import msh
 
-def generate_trial(case,n=24,nr=18,strength=.2,name='hull',theta=1.28,blend=1.,span=True):
+def generate_trial(case,n=24,nr=18,strength=.2,name='hull',theta=1.28,blend=1.,span=True,smoothCap=False):
     p,f,_=s.read(case/'constant/triSurface'/(name+'.stl'))
     vn=np.asarray(s.normals(p,f)); p=np.asarray(p); tri=p[np.asarray(f)]
     low=p.min(0);high=p.max(0);center=(low+high)/2;scale=(high-low)/2
@@ -29,6 +29,10 @@ def generate_trial(case,n=24,nr=18,strength=.2,name='hull',theta=1.28,blend=1.,s
                 t=(np.pi/4)*w/v;sy=v*np.cos(t);sz=v*np.sin(t)
             else:
                 t=(np.pi/4)*v/w;sy=w*np.sin(t);sz=w*np.cos(t)
+            if smoothCap:
+                # Regular square at the pole. Match the angular wrap exactly at the rim.
+                phi=r*r*(3-2*r)
+                sy=v+phi*(sy-v);sz=w+phi*(sz-w)
             d=np.array([sz*np.cos(theta*u),np.sin(theta*u),sy*np.cos(theta*u)])*scale
         elif span and scale.argmax()==1:d=np.roll(d/scale,1)*scale
         if key not in cache:
@@ -101,5 +105,3 @@ def generate(case,n=24,nr=18,name='hull'):
             rejected.append(strength)
     raise ValueError('All normal-guided candidates inverted')
 if __name__=='__main__':generate(Path(sys.argv[1]))
-
-

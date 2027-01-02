@@ -11,7 +11,7 @@ def read(case):
     elems=[(int(v[1]),int(v[3]),tuple(map(int,v[5:]))) for v in map(str.split,src.split('$Elements\n')[1].split('$EndElements')[0].splitlines()[1:])]
     return p,elems
 
-def optimize(case,kind,outer=False):
+def optimize(case,kind,outer=False,quality33=False):
     import torch as t
     t.set_num_threads(2)
     p,elem=read(case);orig=p.copy()
@@ -42,12 +42,18 @@ def optimize(case,kind,outer=False):
         X=x[:,b]-x[:,a];Y=x[:,c]-x[:,a];Z=x[:,d]-x[:,a]
         jac=dot(cross(X,Y),Z)/(norm(X)*norm(Y)*norm(Z))
         tri=dot(r,mid[:,:,None]-cc[:,None,None])/(norm(r)*norm(mid-cc[:,None])[:,:,None])
-        if kind=='part_elevator':
+        if kind=='part_elevator' or quality33:
             # Both alternate diagonals must admit positive tetrahedral splits
             # using the adjacent volume centroid, on both sides of each face.
             diag=cross(q.roll(-1,2)-q,q.roll(-2,2)-q)
             margin=dot(diag,q-cc[:,None,None])/(norm(diag)*norm(q-cc[:,None,None]))
             tri=t.cat([tri,margin],dim=2)
+        if quality33:
+            # Distinguish warped and reflex quads from cell-volume defects.
+            # Signed corner turns and face area collapse are differentiable.
+            turn=dot(diag,area[:,:,None])/(norm(diag)*ar[:,:,None])
+            flat=2*ar/norm(r).sum(2).clamp_min(1e-22)
+            tri=t.cat([tri,turn,(flat-.80)[:,:,None]],dim=2)
         return cc,det,jac,tri
     def faces(q,a,b):
         mid=q.mean(1);u=q-mid[:,None];r=cross(u,u.roll(-1,1));area=r.sum(1)*.5

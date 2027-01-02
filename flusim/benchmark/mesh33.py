@@ -6,22 +6,22 @@ import hull33,body29,section30,overlap32,gap29,opt31,surface20
 from gate32 import require
 from overset31 import write,seq
 PARTS=('hull','part_rudder','part_elevator','part_aileron_port','part_aileron_starboard')
-DESIGNS={'standard':(24,64,1.,.35),'dense':(32,72,1.35,.30)}
+DESIGNS={'standard':(24,72,1.,.35),'dense':(32,96,1.35,.30)}
 
-def columns(x,elem,nr):
+def columns(x,elem,nr,indices=False):
     h=np.asarray([v for typ,m,v in elem if typ==5],dtype=np.int32).reshape(-1,nr,8)-1
     require(np.array_equal(h[:,:-1,4:],h[:,1:,:4]),'Disconnected radial edges')
     ids=np.concatenate([h[:,:1,:4],h[:,:,4:]],axis=1).transpose(0,2,1).reshape(-1,nr+1)
     nodes,ix,inv=np.unique(ids[:,0],return_index=True,return_inverse=True)
     require(np.array_equal(ids,ids[ix][inv]) and np.array_equal(np.sort(ids[ix].ravel()),np.arange(len(x))),'Shared column mismatch')
-    return x[ids[ix]],inv.reshape(-1,4).astype(np.int32)
+    return (ids[ix] if indices else x[ids[ix]]),inv.reshape(-1,4).astype(np.int32)
 
 def control(case,name,nr=10):
     path=case/'condition.json';saved=path.read_bytes()
     try:
         if name=='part_elevator':
-            section30.generate_trial(case,18,nr,1.1,name,1.38,.18)
-            opt31.optimize(case,name,True)
+            section30.generate_trial(case,18,nr,1.1,name,1.38,.18,smoothCap=True)
+            opt31.optimize(case,name,True,quality33=True)
         else:body29.generate_trial(case,24 if name=='part_rudder' else 18,nr,1.2,name)
         x,elem=opt31.read(case)
     finally:path.write_bytes(saved)
@@ -29,6 +29,18 @@ def control(case,name,nr=10):
     details={}
     if name=='part_rudder':
         cols,details=overlap32.shell('root24',cols,np.zeros(3),lambda xy:gap29.hit(case,'hull',np.zeros(3),np.eye(3),xy,1))
+        # After tapering, re-optimise interior nodes against both diagonal
+        # splits, with every wall and every donor-fringe point pinned.
+        ids,_=columns(x,elem,nr,indices=True)
+        fixed=cols[:,[0,-1]].copy()
+        x[ids]=cols
+        names={1:(2,'inlet'),2:(2,'outlet'),3:(2,'farField'),4:(2,name),100:(3,'fluid')}
+        opt31.conforming20.msh(case/'alternative.msh',dict(enumerate(x,1)),elem,names)
+        opt31.optimize(case,name,False,quality33=True)
+        x,elem=opt31.read(case);cols,f=columns(x,elem,nr)
+        require(np.array_equal(cols[:,[0,-1]],fixed),'Tapered wall or fringe moved')
+    if name in ('part_rudder','part_elevator'):
+        details['optimization']=json.loads((case/'optimization31.json').read_text())
     h=np.concatenate(list(hull33.slabs(cols,f)))
     audit=gap29.audit(dict(enumerate(cols.reshape(-1,3),1)),[(5,100,v+1) for v in h])
     require(audit['invalid']==0,'Nonpositive control volume')
