@@ -21,7 +21,7 @@ def check(root=Path('.'),partial=False):
     require(set(evidence['records'])==set(labels),'Missing summary')
     ledgers={}
     for name,ref in evidence['files'].items():
-        require(name in ('motion35.csv','control35.csv','components35.csv','courant35.csv'),'Unknown history')
+        require(name in ('motion35.csv','control35.csv','components35.csv','courant35.csv','faults35.csv'),'Unknown history')
         file=root/name
         # CI may check out files with a platform-specific line ending.
         require(hashlib.sha256(file.read_bytes().replace(b'\r\n',b'\n')).hexdigest()==ref['sha256'],'History changed '+name)
@@ -34,7 +34,7 @@ def check(root=Path('.'),partial=False):
             require(key in labels,'Unexpected record')
             grouped.setdefault(key,[]).append(row)
         ledgers[name]=grouped
-    require(set(ledgers)=={'motion35.csv','control35.csv','components35.csv','courant35.csv'},'Incomplete tables')
+    require(set(ledgers)=={'motion35.csv','control35.csv','components35.csv','courant35.csv','faults35.csv'},'Incomplete tables')
     parent=read(root/'reference35.json')
     for key,r in evidence['records'].items():
         k=r['kind'];mode=r['mode'];level=int(key.split('-')[2]);prescription=plan(k,mode,level)
@@ -45,13 +45,18 @@ def check(root=Path('.'),partial=False):
         a={col:np.array([float(row[col]) for row in raw]) for col in raw[0] if raw[0][col]!=''}
         require(all(np.isfinite(arr).all() for arr in a.values()),'Nonfinite update')
         n=prescription['steps'];t=clock(dict(prescription,cells=r['cells']),a)
-        require(len(raw)==r['steps']==n and equal(t[-1],r['seconds']),'Bad time scale')
+        require(len(raw)==r['steps']==n and equal(t[-1]-prescription.get('start',0.),r['seconds']),'Bad time scale')
         require(int(sum(a['changed']))==r['changedStates'] and int(sum(a['receivers']))==r['receiverRows'],'Mask mismatch')
         for tag,count in {**r['checksByLayer'],**r['faults']}.items():
             require(count==sum(a[tag]),'Donor totals changed')
         for x,metric in [('weightError','maxWeightError'),('meshCo','peakMeshCo'),('gcl','peakGCL')]:
             require(equal(max(a[x]),r[metric]),'Wrong peak '+metric)
         require(r['checks']['noDonorFaults']==(sum(r['faults'].values())==0),'Invalid coverage status')
+        faults=ledgers['faults35.csv'].get(key,[])
+        require(len(faults)==sum(r['faults'].values()),'Missing fault rows')
+        if faults:
+            for j in range(1,n+1):
+                require(sum(int(z['step'])==j for z in faults)==sum(a[tag][j-1] for tag in r['faults']),'Inconsistent failure count')
         controls=ledgers['control35.csv'][key]
         require(len(controls)==n*len(SETS[k]),'Control count')
         for name,s in prescription['poses'].items():

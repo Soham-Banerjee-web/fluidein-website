@@ -27,6 +27,16 @@ class Controls(unittest.TestCase):
         self.assertEqual(case35.plan('port','repeat')['steps'],64)
         with self.assertRaises(ValueError):case35.plan('reversal','deflected')
 
+    def test_replay_uses_same_absolute_poses(self):
+        refs=case35.plan('combined','sweep')
+        windows=[case35.plan('combined','crossing',v) for v in [1,2]]
+        for w in windows:
+            self.assertFalse(w['water'])
+            self.assertEqual(w['poses'],refs['poses'])
+            self.assertAlmostEqual(w['start']+w['steps']*w['dt'],17*refs['dt'])
+            t=w['start']+w['dt']*np.arange(1,1+w['steps'])
+            np.testing.assert_allclose(t[w['refine']-1::w['refine']],refs['dt']*np.arange(13,18))
+
     def test_independent_commands(self):
         q=case35.plan('combined','sweep')['poses']
         self.assertEqual(q[E]['omega'],2*q[R]['omega'])

@@ -13,12 +13,13 @@ def expected():
     wanted.add('paired35/result35-rudder-flow-1')
     wanted.update('raw35/result35-'+k+'-'+mode+'-1' for k in ('rudder','port') for mode in ('corrected','extra'))
     wanted.update('raw35/result35-elevator-quarter-'+str(r) for r in (1,4))
+    wanted.update('raw35/result35-combined-crossing-'+str(r) for r in (1,2))
     return wanted
 
 def export(sources,partial=False):
     require(set(sources)<=expected() and (partial or set(sources)==expected()),'Wrong inventory')
     histories={};results={};keys=[]
-    poseRows=[];stateRows=[];balances=[];peakRows=[];archive={}
+    poseRows=[];stateRows=[];balances=[];peakRows=[];archive={};faultRows=[]
     for folder,src in sorted(sources.items()):
         p=Path(folder)
         label=p.name[9:]+('-paired' if p.parent.name=='paired35' else '')
@@ -78,6 +79,16 @@ def export(sources,partial=False):
             for i in range(n):
                 poseRows.append([label,i+1,a['t'][i],name,cmd[i],ang[i],*(force[i] if q['water'] else ['']*6)])
         with np.load(p/'parent35.npz') as data:ids=data['ids']
+        transitions={}
+        if (p/'switches35.csv').is_file():
+            for row in csv.DictReader((p/'switches35.csv').open()):
+                transitions[(int(row['step']),int(row['cell']))]=row
+        for row in csv.DictReader((p/'cells35.csv').open()):
+            j=int(row['step']);cell=int(row['cell']);host=int(row['host'])
+            part=next((name for name,(lo,hi) in q['ranges'].items() if lo<=host<hi),'none')
+            prev=transitions.get((j,cell),{}).get('from','')
+            faultRows.append([label,j,row['t'],row['reason'],cell,int(ids[cell]),row['region'],row['layer'],prev,
+                   row['state'],host,int(ids[host]) if host>=0 else '',part,row['x'],row['y'],row['z']])
         for file,target in [('balance35.csv',balances),('courant35.csv',peakRows)]:
             if not (p/file).is_file():continue
             b=columns(p/file)
@@ -95,6 +106,7 @@ def export(sources,partial=False):
         for k,mode in profiles():
             if mode in ('flow','fixed','repeat'):
                 require(results[k+'-'+mode+'-1']['digest']==results[k+'-sweep-1']['digest'],'Wrong case geometry '+k)
+        require(results['combined-crossing-1']['digest']==results['combined-crossing-2']['digest']==results['combined-sweep-1']['digest'],'Changed crossing geometry')
         for name in ['rudder','port']:
             for mode in ['corrected','extra']:
                 require(results[name+'-'+mode+'-1']['digest']==results[name+'-flow-1']['digest'],'Inconsistent pressure test')
@@ -108,6 +120,7 @@ def export(sources,partial=False):
     save('motion35.csv',[['case',*keys,'solverCoBeforeStep','globalCorrector1','globalCorrector2']]+stateRows)
     save('control35.csv',[['case','step','seconds','control','commandDeg','measuredDeg','FxN','FyN','FzN','MxNm','MyNm','MzNm']]+poseRows)
     save('components35.csv',balances)
+    save('faults35.csv',[['case','step','time','reason','cell','parentCell','region','expectedLayer','previousOnChange','state','host','parentHost','hostRegion','x','y','z']]+faultRows)
     save('courant35.csv',peakRows)
     info=dict(schema=1,passed=not partial and all(x['passed'] for x in results.values()),solverQualified=False,fullVehicleStarted=False,limits=LIMITS,
               partial=partial,files=archive,records=results,reference='reference35.json',
