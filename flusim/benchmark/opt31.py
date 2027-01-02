@@ -42,6 +42,12 @@ def optimize(case,kind,outer=False):
         X=x[:,b]-x[:,a];Y=x[:,c]-x[:,a];Z=x[:,d]-x[:,a]
         jac=dot(cross(X,Y),Z)/(norm(X)*norm(Y)*norm(Z))
         tri=dot(r,mid[:,:,None]-cc[:,None,None])/(norm(r)*norm(mid-cc[:,None])[:,:,None])
+        if kind=='part_elevator':
+            # Both alternate diagonals must admit positive tetrahedral splits
+            # using the adjacent volume centroid, on both sides of each face.
+            diag=cross(q.roll(-1,2)-q,q.roll(-2,2)-q)
+            margin=dot(diag,q-cc[:,None,None])/(norm(diag)*norm(q-cc[:,None,None]))
+            tri=t.cat([tri,margin],dim=2)
         return cc,det,jac,tri
     def faces(q,a,b):
         mid=q.mean(1);u=q-mid[:,None];r=cross(u,u.roll(-1,1));area=r.sum(1)*.5
@@ -59,12 +65,12 @@ def optimize(case,kind,outer=False):
         C,D,J,T=map(t.cat,(cs,ds,js,ts))
         cos,w=faces(P[f],C[i],C[j])
         bad=((cos<.455)|(w<.057)).numpy()
-        ids=np.unique(np.r_[np.flatnonzero(((D<.00112)|(J<.005)|(T<.005)).numpy()),i[bad],j[bad]])
+        ids=np.unique(np.r_[np.flatnonzero(((D<.00112)|(J<.005)|(T<.008)).numpy()),i[bad],j[bad]])
         history.append(dict(maxAngle=float(t.rad2deg(t.acos(cos.min()))),minWeight=float(w.min()),minDet=float(D.min()),targets=len(ids)))
         print(history[-1],flush=True)
         return ids
     ids=scan()
-    for step in range(3):
+    for step in range(5):
         if not len(ids):break
         free=np.setdiff1d(h[ids],fixed)
         if not len(free):break
