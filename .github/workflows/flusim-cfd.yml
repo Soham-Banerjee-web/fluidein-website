@@ -1,4 +1,4 @@
-name: Flusim Adaptive34 collar and donor commissioning
+name: Flusim Adaptive35 moving control commissioning
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -48,7 +48,7 @@ jobs:
           replay=re.search(r'\[audit32:(\d+)\]',message)
           poses=re.search(r'\[poses34:(\d+):(\d+)(?::(0|-?0\.092|-?5))?\]',message)
           if '[poses34' in message and not poses:raise ValueError('Use [poses34:standardRun:neutralRun]')
-          mode=('poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('freeze35' if '[freeze35]' in message else 'poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -229,6 +229,47 @@ jobs:
             flusim/benchmark/vehicle33/trials/*/status
             flusim/benchmark/vehicle33/trials/*/fvSchemes
           retention-days: 7
+  freeze35:
+    needs: checks
+    if: needs.checks.outputs.mode == 'freeze35'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    env:
+      FLOW: tow-15
+      GRID: standard
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: standard33-grid
+          github-token: ${{ github.token }}
+          run-id: 53282148322
+          path: /tmp
+      - uses: actions/download-artifact@v4
+        with:
+          name: commissioning34
+          github-token: ${{ github.token }}
+          run-id: 53291328314
+          path: flusim/benchmark/neutral34
+      - name: Seal the neutral mesh and hinges for commissioning
+        run: |
+          python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
+          tar -xf /tmp/standard33.tar
+          python3 -B adaptive17.py make aligned-double
+          python3 -u -B freeze35.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neutral35
+          retention-days: 7
+          path: flusim/benchmark/frozen35/
+          if-no-files-found: error
   poses34:
     needs: checks
     if: needs.checks.outputs.mode == 'poses34'
