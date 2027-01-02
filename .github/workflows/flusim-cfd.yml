@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
-          python3 -m py_compile wall33.py controls33.py split32.py gate32.py audit31.py prefix31.py frame32.py mask32.py overset31.py overlap32.py opt31.py component30.py junction30.py section30.py probe30.py overset30.py audit30.py gate30.py topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
+          python3 -m py_compile foil33.py hull33.py interface24.py wall33.py controls33.py split32.py gate32.py audit31.py prefix31.py frame32.py mask32.py overset31.py overlap32.py opt31.py component30.py junction30.py section30.py probe30.py overset30.py audit30.py gate30.py topology27.py cavity26.py interface26.py external26.py fixed26.py gate29.py conforming20.py
           bash -n adaptive17.sh
           python3 -B test_adaptive24.py
           python3 -B test_adaptive25.py
@@ -506,7 +506,7 @@ jobs:
             flusim/benchmark/fin30/0.*/interpolatedCells
           retention-days: 7
   gmsh-pilot:
-    if: needs.checks.outputs.mode == 'commission' || needs.checks.outputs.mode == 'gmsh'
+    if: contains(fromJSON('["commission","gmsh","gmsh33","all33"]'), needs.checks.outputs.mode)
     needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -518,6 +518,7 @@ jobs:
       matrix:
         method: [limited]
     env:
+      GMSH33_FOIL: ${{ needs.checks.outputs.mode == 'gmsh' && '0' || '1' }}
       GMSH32_SPLIT: 1
       GMSH32_CORE: bounded-fine
       GMSH31: ${{ matrix.method }}
@@ -539,6 +540,7 @@ jobs:
           python3 -m pip install --user --break-system-packages gmsh==4.14.1 numpy==2.2.6 scipy==1.15.3
           python3 -B adaptive17.py make aligned-double
           python3 -B fixture20.py sweepCase foil
+          if [[ "$GMSH33_FOIL" == 1 ]]; then python3 -B foil33.py sweepCase; fi
           cp -a sweepCase coreWork
           timeout -k 30s 1800s python3 -u -B conforming20.py generate sweepCase hybrid standard >sweepCase/log.alternativeGenerate 2>&1 || { rc=$?; tail -25 sweepCase/log.alternativeGenerate; exit "$rc"; }
       - name: Compare both native mesh reports without releasing a vehicle mesh
@@ -561,7 +563,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: diagnostic32-gmsh-${{ matrix.method }}
+          name: diagnostic33-gmsh-${{ matrix.method }}
           path: |
             flusim/benchmark/core32/log.*
             flusim/benchmark/hybridWork/*.json

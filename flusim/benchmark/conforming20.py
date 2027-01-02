@@ -54,7 +54,12 @@ def prepare(case,mode,grid):
                 dump(case/('metric25-'+name+'.json'),plan)
                 need(plan['feasible'],'Fixed geometry wall-resolved metric exceeds prism budget; no geometry rescaling')
                 target=plan['targetM']
-            p,f,r,normal=remesh22.remesh(p,f,target,normals=s.normals(p,f));repair['surfaceRemesh']=r
+            if os.environ.get('GMSH33_FOIL')=='1':
+                need(meta.get('fixtureOnly')=='foil' and (case/'foil33.json').is_file(),'Missing foil reconstruction')
+                normal=s.normals(p,f)
+                repair['surfaceRemesh']=json.loads((case/'foil33.json').read_text())
+            else:
+                p,f,r,normal=remesh22.remesh(p,f,target,normals=s.normals(p,f));repair['surfaceRemesh']=r
         else:p,f=s.subdivide(p,f,levels)
         holes.append(s.seed(p,f))
         q=meta['mesh']['wallPlan13']['patches'][name]
@@ -62,6 +67,7 @@ def prepare(case,mode,grid):
         # Grow progressively into the core rather than ending after ten tiny layers.
         # Keep first height fixed and maintain a quarter-gap clearance budget.
         cap=.25*q['minimumGapM'] if q.get('minimumGapM') else .005
+        if os.environ.get('GMSH33_FOIL')=='1' and meta.get('fixtureOnly')=='foil':cap=.025
         target=min(q.get('localCellM',.003)*.22,cap/7)
         layers=10
         while layers<18 and first*growth**(layers-1)<target and first*(growth**(layers+1)-1)/(growth-1)<=cap:

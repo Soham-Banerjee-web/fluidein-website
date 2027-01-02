@@ -28,6 +28,15 @@ def generate(case,points,faces,limit):
             if core!='bounded-fine' or variant!='limited':raise ValueError('Unsupported Gmsh diagnostic')
             gmsh.option.setNumber('Mesh.MeshSizeMax',.18)
             gmsh.option.setNumber('Mesh.OptimizeThreshold',.45)
+        if os.environ.get('GMSH33_FOIL')=='1':
+            if not (case/'foil33.json').is_file():raise ValueError('Missing manufactured fixture')
+            core='foil33-graded'
+            gmsh.option.setNumber('Mesh.MeshSizeMax',.50)
+            gmsh.option.setNumber('Mesh.OptimizeThreshold',.33)
+            region=gmsh.model.mesh.field.add('Box')
+            for key,value in dict(VIn=.018,VOut=.50,XMin=-.03,XMax=1.03,YMin=-.095,YMax=.095,ZMin=-.28,ZMax=.28,Thickness=1.4).items():
+                gmsh.model.mesh.field.setNumber(region,key,value)
+            gmsh.model.mesh.field.setAsBackgroundMesh(region)
         report={'coreTrial':core,'backend':variant,'inputVertices':len(points),'inputFaces':len(faces),
                 'status':'generating','fullVehicle':False}
         def save():
