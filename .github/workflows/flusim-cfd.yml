@@ -28,67 +28,53 @@ jobs:
           python3 -B test_adaptive29.py
           bash -n native29.sh
           python3 -B test_adaptive30.py
-  structured-components:
+  fin-pilot:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: flusim/benchmark
-    needs: checks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: 5
       matrix:
         include:
-
-
-
-
-
-
-
-
-
-
-
-          - {kind: part_elevator, panels: 18}
-          - {kind: part_elevator, panels: 24}
-
-
+          - {surface: junction, angle: 0, spacing: 0.004, moving: 1, search: fine}
+          - {surface: junction, angle: 0, spacing: 0.004, moving: 1, search: dense}
+          - {surface: junction, angle: 5, spacing: 0.004, moving: 0, search: fine}
+          - {surface: junction, angle: -5, spacing: 0.004, moving: 0, search: fine}
+          - {surface: elevator, angle: 0, spacing: 0.004, moving: 1, search: native}
     env:
+      SEARCH_MODE: ${{ matrix.search || 'fine' }}
+      SURFACE: ${{ matrix.surface }}
+      STEPS: 32
       FLOW: tow-15
       GRID: standard
-      KIND: ${{ matrix.kind }}
-      PANELS: ${{ matrix.panels }}
+      ANGLE: ${{ matrix.angle }}
+      SPACING: ${{ matrix.spacing }}
+      MOVING: ${{ matrix.moving }}
     steps:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: flusim/benchmark
           persist-credentials: false
-      - name: Build and check structured component
-        run: |
+      - run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
           python3 -B adaptive17.py make aligned-double
-          if [[ "$KIND" == junction || "$KIND" == part_elevator ]]; then
-            python3 -m pip install --user --break-system-packages --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
-          fi
-          OPENBLAS_NUM_THREADS=1 python3 -B opt31.py sweepCase "$KIND" "$PANELS"
-          RUN=steady17-import20-structured24-verified29 bash docker13.sh
-          python3 -B component30.py patch sweepCase "$KIND" "$PANELS"
-          rc=0
-          RUN=steady17-check24-structured bash docker13.sh || rc=$?
-          python3 -B component30.py assess sweepCase "$KIND" "$PANELS"
-          test "$rc" = 0
-      - name: Record independent determinant diagnostics
-        if: always()
-        run: if test -d sweepCase; then python3 -B quality24.py sweepCase; fi
+          if [[ "$SURFACE" == elevator ]]; then python3 -m pip install --user --break-system-packages --index-url https://download.pytorch.org/whl/cpu torch==2.7.1; fi
+          OPENBLAS_NUM_THREADS=1 python3 -B overset31.py "$ANGLE" "$SPACING" "$MOVING"
+          docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd fin30; checkMesh -allGeometry -allTopology 2>&1 | tee log.mesh; grep -q "^Mesh OK" log.mesh; cp system/controlDict /tmp/original; foamDictionary system/controlDict -entry endTime -set 0.0001; overPimpleDyMFoam 2>&1 | tee log.prefix; cp /tmp/original system/controlDict; if test -d postProcessing; then mv postProcessing firstStepLoads; fi'
+          python3 prefix31.py
+          docker run --rm --entrypoint /bin/bash -v "$PWD:/study" -w /study opencfd/openfoam-run:2606@sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb -c 'source /usr/lib/openfoam/openfoam2606/etc/bashrc; set -eo pipefail; cd fin30; overPimpleDyMFoam 2>&1 | tee log.solve'
+          python3 audit31.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive29-component-${{ matrix.kind }}-${{ matrix.panels }}
-          retention-days: 7
+          name: pilot31-${{ matrix.search || 'fine' }}-${{ matrix.surface }}-${{ matrix.angle }}-${{ matrix.spacing }}-${{ matrix.moving }}
           path: |
-            flusim/benchmark/sweepCase/*.json
-            flusim/benchmark/sweepCase/log.*
-            flusim/benchmark/sweepCase/0/cellDeterminant
-            flusim/benchmark/sweepCase/meshCheckSets/
-            flusim/benchmark/sweepCase/constant/polyMesh/sets/
+            flusim/benchmark/fin30/log.*
+            flusim/benchmark/fin30/postProcessing/
+            flusim/benchmark/fin30/pilot.json
+            flusim/benchmark/fin30/*.json
+          retention-days: 7

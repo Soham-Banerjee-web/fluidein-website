@@ -115,6 +115,8 @@ def setup(root,angle,step,moving):
     root.mkdir(exist_ok=True)
     bg,total=mesh(root,angle,step)
     sysdir=root/'system';const=root/'constant'
+    mode=os.environ.get('SEARCH_MODE','fine') if joint else 'native'
+    divisions={'native':None,'fine':(320,116,320),'dense':(512,192,512)}[mode]
     write(sysdir/'controlDict',"""application overPimpleDyMFoam;
 startFrom startTime; startTime 0; stopAt endTime; endTime 0.0008; deltaT 0.0001;
 writeControl timeStep; writeInterval 8; writePrecision 14; runTimeModifiable false;
@@ -131,6 +133,9 @@ snGradSchemes { default limited 0.5; }
 wallDist {method meshWave;}
 oversetInterpolation { method inverseDistance; }
 oversetInterpolationSuppressed { grad(p); surfaceIntegrate(phi); }""")
+    if divisions:
+        f=sysdir/'fvSchemes'
+        f.write_text(f.read_text().replace('method inverseDistance;', 'method inverseDistance; searchBoxDivisions (%d %d %d);'%divisions))
     write(sysdir/'fvSolution',"""solvers {
  "(p|pFinal|pcorr|pcorrFinal)" { solver PBiCGStab; preconditioner DILU; tolerance 1e-7; relTol 0; maxIter 200; }
  "(U|UFinal)" {solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0;}
@@ -163,5 +168,5 @@ boundaryField {{
             path.write_text(path.read_text().replace(' sides {',' hull { type '+wall+'; }\n sides {'))
     for path in (root/'0'/'U',root/'0'/'p',root/'0'/'zoneID',root/'constant/polyMesh/boundary',sysdir/'controlDict'):
         path.write_text(path.read_text().replace('rudder',part).replace('endTime 0.0008;',f'endTime {steps*.0001:.10f};').replace('writeInterval 8;',f'writeInterval {steps};'))
-    (root/'pilot.json').write_text(json.dumps(dict(surface=kind,steps=steps,angle=angle,moving=moving,backgroundSpacing=step,cells=total,backgroundCells=bg,vehicleQualified=False,scope='local STL pilot, assumed centre hinge, laminar startup')))
+    (root/'pilot.json').write_text(json.dumps(dict(searchMode=mode,divisions=divisions,surface=kind,steps=steps,angle=angle,moving=moving,backgroundSpacing=step,cells=total,backgroundCells=bg,vehicleQualified=False,scope='local STL pilot, assumed centre hinge, laminar startup')))
 if __name__=='__main__':prepare();setup(Path('fin30'),int(sys.argv[1]),float(sys.argv[2]),bool(int(sys.argv[3])))
