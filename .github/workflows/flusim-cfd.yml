@@ -77,7 +77,7 @@ jobs:
           mkdir channels33
           for spec in resolved-0.5 spalding-10 spalding-30 spalding-50 log-30 log-50; do
             python3 -B wall33.py prepare "${spec%-*}" "${spec#*-}"
-            RUN=steady17-channel25 bash docker13.sh || { tail -45 sweepCase/log.simpleFoam; exit 1; }
+            RUN=steady17-channel25 bash docker13.sh || { tail -45 sweepCase/log.* || true; exit 1; }
             python3 -B wall33.py measure
             mv sweepCase "channels33/$spec"
           done

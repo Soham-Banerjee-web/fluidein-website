@@ -9,7 +9,7 @@ cases=[('resolved',.5),('spalding',10),('spalding',30),('spalding',50),('log',30
 def prepare(case,ref,mode,target):
     require((mode,target) in cases,'Unknown wall model')
     os.environ['MESH27_CHANNEL_REFINE']='1'
-    channel25.prepare(case,ref,target,'spalding' if mode=='resolved' else mode)
+    channel25.prepare(case,ref,target,'spalding' if mode=='resolved' else mode,period=.064)
     f=case/'system/controlDict'
     f.write_text(f.read_text()+'''
 functions
