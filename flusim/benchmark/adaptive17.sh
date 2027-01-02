@@ -124,7 +124,12 @@ elif [[ "$RUN" == steady17-import20-* ]]; then
     grep -q "Surface is closed" log.surfaceCheck
     grep -q "Surface is not self-intersecting" log.surfaceCheck
   fi
-  gmshToFoam alternative.msh > log.gmshToFoam 2>&1
+  if [[ "$RUN" == steady17-import20-structured24-verified29 ]]; then
+    require_options gmshToFoam -keepOrientation
+    gmshToFoam -keepOrientation alternative.msh > log.gmshToFoam 2>&1
+  else
+    gmshToFoam alternative.msh > log.gmshToFoam 2>&1
+  fi
 elif [[ "$RUN" == steady17-external26-import ]]; then
   gmshToFoam alternative.msh > log.gmshToFoam 2>&1
 elif [[ "$RUN" == steady17-external26-solve ]]; then
@@ -179,5 +184,6 @@ else
   echo "Unknown adaptive stage $RUN" >&2
   exit 2
 fi
+
 
 

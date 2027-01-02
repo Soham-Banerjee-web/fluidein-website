@@ -19,6 +19,7 @@ def generate_trial(case,n=24,nr=18,strength=.2,name='hull'):
         # Spherified cross-section and tip-biased polar spacing on the long axis.
         u,v,w=unit
         d=np.asarray([np.sin(1.28*u), v*np.sqrt(1-.36*w*w)*np.cos(1.28*u), w*np.sqrt(1-.36*v*v)*np.cos(1.28*u)])*scale
+        if scale.argmax()==1:d=np.roll(d/scale,1)*scale
         if key not in cache:
             h=np.cross(d,e2);det=np.einsum('ij,ij->i',e1,h); ok=np.abs(det)>1e-16
             inv=np.zeros_like(det);inv[ok]=1/det[ok]
@@ -59,6 +60,9 @@ def generate_trial(case,n=24,nr=18,strength=.2,name='hull'):
         if np.any(v<=0):raise ValueError('Inverted O-grid corner Jacobian')
     import elliptic23
     pts,q=elliptic23.smooth(pts,elem,iters=3)
+    if name!='hull':
+        import relax29
+        pts,q['relaxation']=relax29.improve(pts,elem)
     from gap29 import audit
     q['volumeCheck']=audit(pts,elem)
     if q['volumeCheck']['invalid']:raise ValueError('Inverted O-grid interior')

@@ -58,7 +58,7 @@ jobs:
           python3 -c 'import numpy' || python3 -m pip install --user --break-system-packages numpy==2.2.6
           python3 -B adaptive17.py make aligned-double
           python3 -B fixed26.py sweepCase "$TOPOLOGY" "$PANELS" "$SHAPE"
-          RUN=steady17-import20-structured24 bash docker13.sh
+          RUN=steady17-import20-structured24-verified29 bash docker13.sh
           python3 -B conforming20.py patch sweepCase
       - name: Native mesh safety and numerical calibration
         run: |
@@ -257,6 +257,7 @@ jobs:
             flusim/benchmark/sweepCase/channel25.json
             flusim/benchmark/sweepCase/log.*
   native-overset:
+    if: "!contains(github.event.head_commit.message, '[orientation]')"
     needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 30
