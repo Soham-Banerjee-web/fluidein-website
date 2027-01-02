@@ -14,7 +14,7 @@ def rebuild(case,ds=.008):
     ref,_=fixture20.foil()
     require(len(original)==len(ref) and cKDTree(original).query(ref)[0].max()<1e-7,'Unexpected source foil')
     source=np.asarray(ref[:80],np.float32).astype(float)[:,:2]
-    # Keep all 80 measured corners. Bisect long straight panels, record
+    # Keep all 80 source corners. Bisect long straight panels, record
     # the displacement from float32 encoding and independently re-check them.
     ring=[]
     for a,b in zip(source,np.roll(source,-1,axis=0)):
@@ -25,7 +25,10 @@ def rebuild(case,ds=.008):
     require(drift<5e-8,'Surface quantization too large')
     # Fill each convex cap without the old 0.6 m fan diagonals.
     hull=ConvexHull(source).equations
-    inside=np.mgrid[0:1:ds,-.06:.06:ds].reshape(2,-1).T
+    # Triangular packing avoids the right-angled cap lattice and its
+    # ambiguous Delaunay diagonals near the cut interface.
+    row=np.arange(-10,11);pitch=ds*np.sqrt(3)/2
+    inside=np.array([(x+(j%2)*ds*.5,j*pitch) for j in row for x in np.arange(0.,1.,ds)])
     inside=inside[(inside@hull[:,:2].T+hull[:,2]).max(1)<-.64*ds]
     cap=np.vstack([ring,inside]);cells=Delaunay(cap).simplices
     layers=64  # Dyadic stations are exactly representable in float32.
@@ -34,7 +37,10 @@ def rebuild(case,ds=.008):
     for i in range(layers):
         for j in range(N):
             a=i*N+j;b=i*N+(j+1)%N
-            f.extend([(a,b,b+N),(a,b+N,a+N)])
+            # Mirror the diagonal at the two spanwise ridges. The adjacent
+            # prism centroids must lie at the same station across a sharp edge.
+            if j<N//2:f.extend([(a,b,b+N),(a,b+N,a+N)])
+            else:f.extend([(a,b,a+N),(b,b+N,a+N)])
     for k,z in ((0,-.25),(layers,.25)):
         ids=list(range(k*N,(k+1)*N))+list(range(len(p),len(p)+len(inside)))
         p.extend((x,y,z) for x,y in inside)
@@ -62,7 +68,7 @@ def rebuild(case,ds=.008):
     wm.update(wallMode='channel-trial-only',targetYPlus=30.,firstLayerM=first)
     m['mesh']['patchTargets']['hull']['cell']=ds
     (case/'condition.json').write_text(json.dumps(m,indent=2))
-    info=dict(surfaces=len(f),spanIntervals=layers,ringNodes=N,float32DriftM=drift,relativeVolumeChange=err,firstHeight=first,vehicleQualified=False)
+    info=dict(mirroredPanels=True,capLattice="triangular",surfaces=len(f),spanIntervals=layers,ringNodes=N,float32DriftM=drift,relativeVolumeChange=err,firstHeight=first,vehicleQualified=False)
     (case/'foil33.json').write_text(json.dumps(info,indent=2))
     print('FOIL33',info)
 if __name__=='__main__':rebuild(Path(sys.argv[1]))
