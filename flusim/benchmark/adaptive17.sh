@@ -23,7 +23,7 @@ compatibility() {
   require_options decomposePar -force -no-fields
   require_options snappyHexMesh -parallel -overwrite -dict
   require_options reconstructParMesh -constant
-  require_options checkMesh -allTopology -allGeometry
+  require_options checkMesh -allTopology -allGeometry -writeSets
   command -v surfaceFeatureExtract
   command -v surfaceCheck
   command -v mpirun
@@ -43,32 +43,69 @@ timed() {
   for f in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events; do if test -f "$f"; then cat "$f"; fi; done
   df -h .
 } > "log.resources-$RUN"
+# checkMesh writes the exact failing sets for visualization. Stages are kept
+# separately so a snap failure cannot overwrite the castellation evidence.
+reconstruct_check() {
+  local stage="$1"
+  rm -rf constant/polyMesh
+  timed reconstructParMesh -constant > "log.${stage}Reconstruct" 2>&1 || return
+  checkMesh -allTopology -allGeometry -writeSets vtk > "log.${stage}Check" 2>&1 || return
+  mkdir -p "meshDiagnostics/$stage"
+  if test -d constant/polyMesh/sets; then
+    cp -r constant/polyMesh/sets "meshDiagnostics/$stage/sets"
+  fi
+  if test -d postProcessing; then
+    # checkMesh writes VTK sets beneath postProcessing. Separate from solver
+    # monitors and preserve the exact locations for offline examination.
+    mv postProcessing "meshDiagnostics/$stage/postProcessing"
+  fi
+}
 if [[ "$RUN" == steady17-core-* ]]; then
   compatibility > log.compatibility 2>&1
   surfaceCheck -checkSelfIntersection constant/triSurface/assembly.stl > log.surfaceCheck 2>&1
   grep -q "Surface is closed" log.surfaceCheck
   grep -q "Surface is not self-intersecting" log.surfaceCheck
   blockMesh > log.blockMesh 2>&1
-  surfaceFeatureExtract > log.featureExtract 2>&1
+  if grep -q "explicitFeatureSnap true;" system/snappyHexMeshDict; then
+    surfaceFeatureExtract > log.featureExtract 2>&1
+  fi
   decomposePar -force -no-fields > log.coreDecompose 2>&1
   cp system/snappyHexMeshDict system/snappyCoreDict
-  timed mpirun --oversubscribe -np 4 snappyHexMesh -parallel -overwrite -dict system/snappyCoreDict > log.core 2>&1
-  rm -rf constant/polyMesh
-  timed reconstructParMesh -constant > log.coreReconstruct 2>&1
-  checkMesh -allTopology -allGeometry > log.coreCheck 2>&1
+  sed 's/^snap true;/snap false;/' system/snappyCoreDict > system/snappyCastDict
+  timed mpirun --oversubscribe -np 4 snappyHexMesh -parallel -overwrite -dict system/snappyCastDict > log.cast 2>&1
+  reconstruct_check cast
+  # A defective intermediate is not eligible for qualification. Permit
+  # snapping only if the ordinary core check passes (no invalid topology,
+  # volumes, pyramids, etc.) and retain the strict pre-snap evidence.
+  checkMesh > log.castBasic 2>&1
+  grep -q "Mesh OK." log.castBasic
+  if ! grep -q "Mesh OK." log.castCheck; then
+    grep -q "Failed 1 mesh checks." log.castCheck
+    grep -q "Concave cells (using face planes)" log.castCheck
+    echo "ADAPT18 castellation concavity only; testing whether snapping corrects intermediate defects"
+  fi
+  sed 's/^castellatedMesh true;/castellatedMesh false;/' system/snappyCoreDict > system/snappySnapDict
+  timed mpirun --oversubscribe -np 4 snappyHexMesh -parallel -overwrite -dict system/snappySnapDict > log.core 2>&1
+  reconstruct_check core
   grep -q "Mesh OK." log.coreCheck
+  ! grep -Eq "Failed [1-9][0-9]* mesh checks?" log.coreCheck
   cp constant/polyMesh/boundary coreBoundary
   # Keep the complete decomposed snapped mesh, including cell/point levels.
   tar -cf core-ranks.tar processor[0-9]*
 elif [[ "$RUN" == steady17-layers-* ]]; then
   test -f core-ranks.tar
+  rm -rf meshDiagnostics/layers
   rm -rf processor[0-9]*
   tar -xf core-ranks.tar
   timed mpirun --oversubscribe -np 4 snappyHexMesh -parallel -overwrite > log.snappyHexMesh 2>&1
   rm -rf constant/polyMesh
   timed reconstructParMesh -constant > log.layerReconstruct 2>&1
-  checkMesh -allTopology -allGeometry > log.checkMesh 2>&1
+  checkMesh -allTopology -allGeometry -writeSets vtk > log.checkMesh 2>&1
+  mkdir -p meshDiagnostics/layers
+  if test -d constant/polyMesh/sets; then cp -r constant/polyMesh/sets meshDiagnostics/layers/sets; fi
+  if test -d postProcessing; then mv postProcessing meshDiagnostics/layers/postProcessing; fi
   grep -q "Mesh OK." log.checkMesh
+  ! grep -Eq "Failed [1-9][0-9]* mesh checks?" log.checkMesh
 else
   echo "Unknown adaptive stage $RUN" >&2
   exit 2

@@ -61,7 +61,7 @@ def aggregate(root, selected=None):
                 need(a.get('meshFamily','edge-fin')==b.get('meshFamily','edge-fin')
                      and a.get('retryProfile','original')==b.get('retryProfile','original'),
                      'Different mesh families or prism recipes; repeat on a consistent family')
-                if a.get('meshFamily') in ('balanced16','adaptive17'):
+                if a.get('meshFamily') in ('balanced16','adaptive17','adaptive18'):
                     need(all(b['mesh']['patchTargets'][p]['cell']<t['cell']
                              for p,t in a['mesh']['patchTargets'].items()),'Local wall spacing did not decrease')
                 neutral=None

@@ -1,11 +1,36 @@
-# Adaptive public benchmark preprocessing
+# Adaptive18 public benchmark concavity recovery
 
-The previous blanket surface refinement created 4.1–4.4 million cells on the standard grid while fin-layer coverage was below 80%; finer jobs were killed and fine cases exceeded the cap. This replacement is a bounded, evidence-driven mesh preprocessor, not an assurance that all geometries converge.
+The preceding commissioning job produced two reconstructed cores (~717k cells).
+Both passed the conventional geometric checks but failed full checkMesh
+with 41,665 and 41,634 concave cells respectively (~5.8%). No layers or
+solver results were accepted. The source of those cells was not yet located.
 
-1. Use the unchanged public survey assembly and supported row. Apply geometric clearance checks. Build a moderate surface refinement sequence and explicit sharp-edge feature refinement for the fins.
-2. Reserve 35% of the nominal cap initially for layers. Use four MPI ranks for castellation/snapping, reconstruct the core, and run full topology/geometry checks. Preserve the snapped per-rank mesh for independent layer trials. If the initial core is unsuitable, try a narrower collar and a smaller core cap without changing the surface levels or base wake level.
-3. Read actual core cells and physical wall faces. Allocate at least ten requested prisms per wall, estimate the remaining cell count with a 15% margin, and reject if the budget cannot fit. Fit first height, expansion, and total stack to estimated shear, local cell size, and measured component gaps. Apply separate fin/hull plans, then retry only extrusion on the identical core with alternate smoothing and stack settings.
-4. Run parallel layer addition and reconstruct/check the final mesh; preserve the original determinant, face weight, volume ratio, and tet-quality floors. The achieved-layer and y+ gates remain unchanged. Capture resource and error logs; a killed process is not certified as OOM without evidence.
-5. Run the initialized steady solver only on a qualified mesh. Stop a persistently divergent continuity history, preserve clean checkpoints, and compare consecutive grids only within a consistent recipe and numerical family. Report suggested wall-height corrections from completed wall samples, not accepted new mesh data.
+This experiment preserves the public fixed-body test geometry and flow
+conditions, existing clearance checks, wall resolution and hard mesh gates.
+It separates castellation from snapping and retains strict mesh diagnostics,
+including the cell/face sets and VTK exports where written by checkMesh.
+The intermediate basic check must pass; an intermediate strict failure is
+allowed to proceed to snapping only if concavity is the sole reported failure.
+The snapped mesh and final layered mesh must pass the full strict checks.
 
-The preprocessor has been unit-tested against simulated core measurements and the actual public input geometry. The live OpenFOAM run must qualify each stage; the cell estimate is conservative but not a guarantee. Resource records and explicit failures are retained. Full field-driven AMR and automatic application of post-solve y+ feedback require subsequent qualification; do not label this as a validated full vehicle or general uploaded-geometry solution.
+Three bounded recipes test smoother level transitions (5–6 cells rather
+than 3), reduced snap attraction, longer smoothing/solve iterations, and
+consistent sharp-edge refinement at the requested local surface level instead
+of an extra edge-only refinement spike. One fallback uses implicit feature
+snapping; the gentler explicit recipe widens near-surface bands and existing
+clearance-based boxes without changing the solids. These are proposed
+corrections, not evidence of a converged mesh. All three preserve budgets.
+
+Stage-local JSON records identify whether concavity was present before or
+after snapping and after layer addition. Each rejected attempt retains
+diagnostic logs and available spatial sets. Adaptive extrusion separately
+budgets and retries layers on a qualified snapped core. A commissioning
+success unlocks the remaining eight mesh jobs. Qualified meshes alone
+reach the checkpointed steady solver; comparison rejects mixed recipes,
+unresolved walls, non-converged cases and inconsistent wake evidence.
+
+The workflow is intentionally bounded by runner and cell budgets. A failed
+commissioning or convergence review requires a subsequent qualified study;
+no result can be called mesh independent on this basis alone. Existing
+transient time-step studies are unaffected. Full automatic arbitrary geometry
+repair and feedback-driven field AMR remain unverified.

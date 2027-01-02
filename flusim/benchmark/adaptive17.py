@@ -10,7 +10,19 @@ CAP=flow16.CAP
 ROLES={'hull':(14,1.23,0.45),'part_rudder':(12,1.25,0.45),'part_elevator':(12,1.25,0.45),
        'part_aileron_port':(10,1.28,0.45),'part_aileron_starboard':(10,1.28,0.45)}
 MIN_LAYERS=10
-FAMILY='adaptive17'
+FAMILY='adaptive18'
+# Recipes retain the same requested wall and wake levels, with different
+# transition widths and snap strategies. Never relax quality tolerances.
+POLICIES={
+    'smooth-edge':dict(transition=5,smooth=8,tolerance=1.5,solve=100,relax=12,feature=20,explicit=True,band=1.0,cap=.65),
+    'gentle-edge':dict(transition=6,smooth=12,tolerance=1.0,solve=140,relax=16,feature=30,explicit=True,band=1.25,cap=.70),
+    'implicit-safe':dict(transition=5,smooth=10,tolerance=1.25,solve=120,relax=14,feature=20,explicit=False,band=1.0,cap=.65),
+}
+def snap_entry(s,key,value):
+    # nRelaxIter also occurs in addLayersControls: edit only snapControls.
+    pat=r'(snapControls\s*\{)([^}]+)(\})'
+    s,n=re.subn(pat,lambda m:m[1]+set_entry(m[2],key,value)+m[3],s)
+    seg.need(n==1,'Missing snapControls');return s
 def set_entry(s,key,value):
     s,n=re.subn(r'(?m)^([ \t]*)'+key+r'\s+[^;\n]+;',lambda m:m[1]+key+' '+str(value)+';',s)
     seg.need(n==1,'Missing or ambiguous '+key)
@@ -18,7 +30,8 @@ def set_entry(s,key,value):
 def save(p,q):
     seg.atomic(p,json.dumps(q,indent=2,allow_nan=False)+'\n')
 def prepare(case,flow,grid,policy):
-    seg.need(policy in ('edge','compact-core'),'Unknown core policy')
+    seg.need(policy in POLICIES,'Unknown core policy')
+    cfg=POLICIES[policy]
     # A moderate common surface sequence; concentrate extra levels on sharp
     # fin edges, not every face. Preserve the same geometry and flow.
     flow16.PROFILES['adaptive-seed']=(.45,14,1.23,1,1)
@@ -31,41 +44,78 @@ def prepare(case,flow,grid,policy):
         s=tr.replace(s,a,b)
     # Limit castellation to a conservative fraction, reserving room for
     # layers. Actual cells and wall faces are measured before extrusion.
-    core_cap=int(CAP[grid]*(.65 if policy=='edge' else .49))
+    core_cap=int(CAP[grid]*cfg['cap'])
     s=set_entry(s,'maxGlobalCells',core_cap)
     s=set_entry(s,'maxLocalCells',math.ceil(core_cap/3))
-    if policy=='compact-core':
-        # Preserve requested surface levels while reducing noncritical
-        # distance collars. The base wake level stays unchanged.
-        for p in mesh['patchTargets']:
-            pat=r'('+p+r' \{ mode distance; levels \()(.*?)(\); \})'
-            def shrink(match):
-                pairs=re.findall(r'\(([^()]+)\)',match[2])
-                seg.need(bool(pairs),'Missing surface band '+p)
-                out=[]
-                for pair in pairs:
-                    h,level=pair.split()
-                    out.append('('+foamcase.scalar(float(h)*.67)+' '+level+')')
-                return match[1]+' '.join(out)+match[3]
-            s,n=re.subn(pat,shrink,s);seg.need(n==1,'Missing band '+p)
+    s=set_entry(s,'nCellsBetweenLevels',cfg['transition'])
+    # Widen local transition collars next to the actual surfaces and narrow
+    # clearances, not the global domain. Maintain nominal resolution levels.
+    for patch in mesh['patchTargets']:
+        pat=r'('+patch+r' \{ mode distance; levels \()(.*?)(\); \})'
+        def widen(match):
+            out=[]
+            for pair in re.findall(r'\(([^()]+)\)',match[2]):
+                h,level=pair.split()
+                out.append('('+foamcase.scalar(float(h)*cfg['band'])+' '+level+')')
+            seg.need(bool(out),'Missing surface band '+patch)
+            return match[1]+' '.join(out)+match[3]
+        s,n=re.subn(pat,widen,s);seg.need(n==1,'Missing band '+patch)
+    for gap in mesh.get('gapStudy',{}).get('checks',[]):
+        if not gap.get('region') or cfg['band']<=1:continue
+        lo,hi=gap['lower'],gap['upper']
+        pad=.25*gap['clearanceM']
+        lower=foamcase.vector(tuple(x-pad for x in lo));upper=foamcase.vector(tuple(x+pad for x in hi))
+        pat=r'('+gap['region']+r' \{ type searchableBox; min )\([^)]*\)(; max )\([^)]*\)(; \})'
+        s,n=re.subn(pat,lambda m:m[1]+lower+m[2]+upper+m[3],s)
+        seg.need(n==1,'Missing local gap region '+gap['region'])
     fins=[p for p in mesh['patchTargets'] if p!='hull']
-    features=[]
-    data=[]
+    features=[];data=[]
+    # Avoid the prior isolated one-level edge spike. Use the same nominal
+    # surface level for explicit sharp edges; implicit mode is a separate retry.
     for p in fins:
-        level=mesh['patchTargets'][p]['level']+1
+        level=mesh['patchTargets'][p]['level']
         features.append(f'        {{ file "{p}.eMesh"; level {level}; }}')
         data.append(f'{p}.stl\n{{\n    extractionMethod extractFromSurface;\n    extractFromSurfaceCoeffs {{ includedAngle 150; }}\n    writeObj no;\n}}')
     foamcase.write(case/'system/surfaceFeatureExtractDict','\n'.join(data)+'\n')
-    s=tr.replace(s,'features ();','features\n    (\n'+'\n'.join(features)+'\n    );')
-    s=tr.replace(s,'explicitFeatureSnap false;','explicitFeatureSnap true;')
-    s=tr.replace(s,'implicitFeatureSnap true;','implicitFeatureSnap false;')
+    if cfg['explicit']:
+        s=tr.replace(s,'features ();','features\n    (\n'+'\n'.join(features)+'\n    );')
+    for key,val in [('nSmoothPatch',cfg['smooth']),('tolerance',cfg['tolerance']),
+                    ('nSolveIter',cfg['solve']),('nRelaxIter',cfg['relax']),
+                    ('nFeatureSnapIter',cfg['feature']),
+                    ('explicitFeatureSnap',str(cfg['explicit']).lower()),
+                    ('implicitFeatureSnap',str(not cfg['explicit']).lower())]:
+        s=snap_entry(s,key,val)
     s=tr.replace(s,'addLayers true;','addLayers false;')
     f.write_text(s)
     mesh.update(cellLimit=CAP[grid],coreBudget=core_cap,meshFamily=FAMILY,corePolicy=policy,
-                featureRefinement={p:mesh['patchTargets'][p]['level']+1 for p in fins})
-    m.update(meshFamily=FAMILY,retryProfile=policy,numerics='adaptive17: projected initial velocity; steady SST; bounded upwind; unscaled GAMG')
+                featureRefinement={p:mesh['patchTargets'][p]['level'] for p in fins} if cfg['explicit'] else {},
+                snapPolicy=cfg)
+    m.update(meshFamily=FAMILY,retryProfile=policy,numerics='adaptive18: projected initial velocity; steady SST; bounded upwind; unscaled GAMG')
     save(case/'condition.json',m)
     print('ADAPT17 PLAN',flow,grid,policy,'core cap',core_cap,'final cap',CAP[grid])
+def diagnostic(case):
+    """Record stage-local defect counts; never substitute a diagnostic for a gate."""
+    rows={}
+    for stage in ('cast','core','checkMesh'):
+        path=case/('log.'+stage+'Check' if stage!='checkMesh' else 'log.checkMesh')
+        if not path.exists():continue
+        text=path.read_text(errors='replace')
+        row={'passed':'Mesh OK.' in text and not re.search(r'Failed [1-9]\d* mesh checks?',text)}
+        for key,pattern in [('cells',r'^\s*cells:\s*(\d+)'),
+                            ('concaveCells',r'Concave cells .*?number of cells:\s*(\d+)'),
+                            ('concaveFaces',r'There are (\d+) faces with concave angles'),
+                            ('warpedFaces',r'Writing (\d+) warped faces'),
+                            ('failedChecks',r'Failed (\d+) mesh checks?')]:
+            v=re.search(pattern,text,re.M)
+            if v:row[key]=int(v[1])
+        if row['passed']:row.setdefault('concaveCells',0)
+        if row.get('cells') and 'concaveCells' in row:
+            row['concaveFraction']=row['concaveCells']/row['cells']
+        row['errors']=[l.strip() for l in text.splitlines() if l.lstrip().startswith('***')]
+        rows[stage]=row
+    save(case/'concavityDiagnostics.json',rows)
+    print('ADAPT18 DIAGNOSTICS',rows)
+    return rows
 def patch_faces(boundary,patches):
     counts={}
     for p in patches:
@@ -158,7 +208,7 @@ def quality(case):
     print('ADAPT17 QUALITY',q)
     if not q['passed']:raise SystemExit(2)
 def classify(stage,case,code):
-    logs={'core':['log.compatibility','log.surfaceCheck','log.blockMesh','log.featureExtract','log.coreDecompose','log.core','log.coreCheck','log.coreReconstruct'],'layers':['log.snappyHexMesh','log.checkMesh','log.layerReconstruct']}
+    logs={'core':['log.compatibility','log.surfaceCheck','log.blockMesh','log.featureExtract','log.coreDecompose','log.cast','log.castCheck','log.castBasic','log.castReconstruct','log.core','log.coreCheck','log.coreReconstruct'],'layers':['log.snappyHexMesh','log.checkMesh','log.layerReconstruct']}
     s='\n'.join((case/n).read_text(errors='replace')[-24000:] for n in logs.get(stage,[]) if (case/n).is_file())
     if 'Invalid option:' in s or 'unsupported option:' in s:reason='command-compatibility'
     elif code in (137,9) or 'Killed' in s:reason='resource-termination' 
@@ -167,6 +217,7 @@ def classify(stage,case,code):
     else:reason='command-or-quality-gate'
     q=dict(stage=stage,exitCode=code,category=reason,confirmedOOM=False,
            diagnosticLines=[l.strip()[:240] for l in s.splitlines() if 'Invalid option:' in l or 'unsupported option:' in l or 'FOAM FATAL' in l or 'Killed' in l][-8:])
+    q['meshDiagnostics']=diagnostic(case)
     save(case/'failure17.json',q);print('ADAPT17 FAILURE',q)
 def feedback(case):
     """Propose per-wall height correction from a completed, individually solved
@@ -186,6 +237,7 @@ if __name__=='__main__':
     if a=='make':prepare(CASE,os.environ['FLOW'],os.environ['GRID'],sys.argv[2])
     elif a=='layers':configure_layers(CASE,sys.argv[2])
     elif a=='gate':quality(CASE)
+    elif a=='diagnose':diagnostic(CASE)
     elif a=='classify':classify(sys.argv[2],CASE,int(sys.argv[3]))
     elif a=='report':feedback(CASE)
     else:raise ValueError(a)

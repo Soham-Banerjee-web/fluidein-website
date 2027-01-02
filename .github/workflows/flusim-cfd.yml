@@ -1,4 +1,4 @@
-name: Flusim adaptive CFD runtime commissioning and qualification
+name: Flusim adaptive CFD concavity recovery and qualification
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -42,13 +42,14 @@ jobs:
         run: |
           set -eo pipefail
           mkdir -p rejected
-          for policy in edge compact-core; do
+          for policy in smooth-edge gentle-edge implicit-safe; do
             python3 -B adaptive17.py make "$policy"
             if RUN="steady17-core-$FLOW-$GRID" bash docker13.sh; then
               for variant in balanced edge-safe; do
                 if python3 -B adaptive17.py layers "$variant" &&
                    RUN="steady17-layers-$FLOW-$GRID" bash docker13.sh &&
                    python3 -B adaptive17.py gate; then
+                  python3 -B adaptive17.py diagnose
                   touch mesh-qualified
                   break
                 else
@@ -56,7 +57,8 @@ jobs:
                   python3 -B adaptive17.py classify layers "$rc"
                   mkdir -p "rejected/$policy-$variant"
                   cp sweepCase/*.json sweepCase/log.* "rejected/$policy-$variant/" || true
-                  cp sweepCase/system/snappyHexMeshDict "rejected/$policy-$variant/" || true
+                  cp sweepCase/system/snappy*Dict "rejected/$policy-$variant/" || true
+                  if test -d sweepCase/meshDiagnostics; then cp -r sweepCase/meshDiagnostics "rejected/$policy-$variant/"; fi
                 fi
               done
             else
@@ -64,7 +66,8 @@ jobs:
               python3 -B adaptive17.py classify core "$rc"
               mkdir -p "rejected/$policy-core"
               cp sweepCase/*.json sweepCase/log.* "rejected/$policy-core/" || true
-              cp sweepCase/system/snappyHexMeshDict "rejected/$policy-core/" || true
+              cp sweepCase/system/snappy*Dict "rejected/$policy-core/" || true
+              if test -d sweepCase/meshDiagnostics; then cp -r sweepCase/meshDiagnostics "rejected/$policy-core/"; fi
             fi
             if test -f mesh-qualified; then break; fi
             rm -rf sweepCase
@@ -74,7 +77,7 @@ jobs:
         run: |
           rm -rf sweepCase/processor[0-9]* sweepCase/core-ranks.tar
           python3 -B adaptive17.py gate
-          tar -cf qualified.tar sweepCase
+          tar --exclude=sweepCase/meshDiagnostics -cf qualified.tar sweepCase
       - uses: actions/upload-artifact@v4
         if: success()
         with:
@@ -93,6 +96,7 @@ jobs:
             flusim/benchmark/sweepCase/*.json
             flusim/benchmark/sweepCase/log.*
             flusim/benchmark/sweepCase/system/
+            flusim/benchmark/sweepCase/meshDiagnostics/
   mesh:
     needs: [checks, commissioning]
     runs-on: ubuntu-24.04
@@ -121,13 +125,14 @@ jobs:
         run: |
           set -eo pipefail
           mkdir -p rejected
-          for policy in edge compact-core; do
+          for policy in smooth-edge gentle-edge implicit-safe; do
             python3 -B adaptive17.py make "$policy"
             if RUN="steady17-core-$FLOW-$GRID" bash docker13.sh; then
               for variant in balanced edge-safe; do
                 if python3 -B adaptive17.py layers "$variant" &&
                    RUN="steady17-layers-$FLOW-$GRID" bash docker13.sh &&
                    python3 -B adaptive17.py gate; then
+                  python3 -B adaptive17.py diagnose
                   touch mesh-qualified
                   break
                 else
@@ -135,7 +140,8 @@ jobs:
                   python3 -B adaptive17.py classify layers "$rc"
                   mkdir -p "rejected/$policy-$variant"
                   cp sweepCase/*.json sweepCase/log.* "rejected/$policy-$variant/" || true
-                  cp sweepCase/system/snappyHexMeshDict "rejected/$policy-$variant/" || true
+                  cp sweepCase/system/snappy*Dict "rejected/$policy-$variant/" || true
+                  if test -d sweepCase/meshDiagnostics; then cp -r sweepCase/meshDiagnostics "rejected/$policy-$variant/"; fi
                 fi
               done
             else
@@ -143,7 +149,8 @@ jobs:
               python3 -B adaptive17.py classify core "$rc"
               mkdir -p "rejected/$policy-core"
               cp sweepCase/*.json sweepCase/log.* "rejected/$policy-core/" || true
-              cp sweepCase/system/snappyHexMeshDict "rejected/$policy-core/" || true
+              cp sweepCase/system/snappy*Dict "rejected/$policy-core/" || true
+              if test -d sweepCase/meshDiagnostics; then cp -r sweepCase/meshDiagnostics "rejected/$policy-core/"; fi
             fi
             if test -f mesh-qualified; then break; fi
             rm -rf sweepCase
@@ -153,7 +160,7 @@ jobs:
         run: |
           rm -rf sweepCase/processor[0-9]* sweepCase/core-ranks.tar
           python3 -B adaptive17.py gate
-          tar -cf qualified.tar sweepCase
+          tar --exclude=sweepCase/meshDiagnostics -cf qualified.tar sweepCase
       - uses: actions/upload-artifact@v4
         if: success()
         with:
@@ -171,6 +178,7 @@ jobs:
             flusim/benchmark/sweepCase/*.json
             flusim/benchmark/sweepCase/log.*
             flusim/benchmark/sweepCase/system/
+            flusim/benchmark/sweepCase/meshDiagnostics/
   solve-1:
     needs: [checks, commissioning, mesh]
     if: always() && needs.checks.result == 'success' && needs.commissioning.result == 'success'
@@ -429,3 +437,4 @@ jobs:
         with:
           name: adaptive-convergence-review
           path: flusim/benchmark/convergence.json
+

@@ -19,14 +19,17 @@ class Adaptive(unittest.TestCase):
         self.assertGreater(p['patches']['part_rudder']['firstLayerM'],p['patches']['hull']['firstLayerM'])
     def test_actual_case_generation(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for policy in ('edge','compact-core'):
+            for policy in a.POLICIES:
                 p=Path(tmp)/policy;a.prepare(p,'oblique-controls','fine',policy)
                 m=json.loads((p/'condition.json').read_text())
                 text=(p/'system/snappyHexMeshDict').read_text()
                 for token in ('addLayers false;','minDeterminant 0.001;','minFaceWeight 0.05;',
-                              'minTetQuality 1e-15;','minVolRatio 0.01;','explicitFeatureSnap true;'):
+                              'minTetQuality 1e-15;','minVolRatio 0.01;'):
                     self.assertIn(token,text)
                 self.assertLess(m['mesh']['coreBudget'],m['mesh']['cellLimit'])
+                cfg=a.POLICIES[policy]
+                self.assertIn('nCellsBetweenLevels '+str(cfg['transition'])+';',text)
+                self.assertIn('explicitFeatureSnap '+str(cfg['explicit']).lower()+';',text)
                 self.assertTrue((p/'system/surfaceFeatureExtractDict').is_file())
                 # Simulate observed core counts to exercise actual dictionary generation.
                 (p/'system/snappyCoreDict').write_text(text)
@@ -41,7 +44,7 @@ class Adaptive(unittest.TestCase):
             root=Path(tmp);tools=root/'bin';tools.mkdir()
             script=Path(a.__file__).with_name('adaptive17.sh').resolve()
             flags={'decomposePar':'-force -no-fields','snappyHexMesh':'-parallel -overwrite -dict',
-                'reconstructParMesh':'-constant','checkMesh':'-allTopology -allGeometry',
+                'reconstructParMesh':'-constant','checkMesh':'-allTopology -allGeometry -writeSets',
                 'surfaceFeatureExtract':'','surfaceCheck':'','mpirun':''}
             for name,opts in flags.items():
                 p=tools/name;p.write_text('#!/bin/sh\nprintf "%s\\n" '+repr(opts)+'\n');p.chmod(0o755)
@@ -52,6 +55,16 @@ class Adaptive(unittest.TestCase):
             r=subprocess.run(['bash',str(script)],cwd=root,env=env,capture_output=True,text=True)
             self.assertNotEqual(r.returncode,0)
             self.assertIn('unsupported option: decomposePar -no-fields',(root/'log.compatibility17').read_text())
+    def test_concavity_stage_diagnostics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)
+            (p/'log.castCheck').write_text('cells: 700000\nMesh OK.\n')
+            (p/'log.coreCheck').write_text('cells: 717407\n***Concave cells (using face planes) found, number of cells: 41665\nFailed 1 mesh checks.\n')
+            q=a.diagnostic(p)
+            self.assertTrue(q['cast']['passed'])
+            self.assertFalse(q['core']['passed'])
+            self.assertEqual(q['core']['concaveCells'],41665)
+            self.assertAlmostEqual(q['core']['concaveFraction'],41665/717407)
     def test_classifies_actual_invalid_option(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)
