@@ -54,6 +54,14 @@ reconstruct_check() {
   if test -d constant/polyMesh/sets; then
     cp -r constant/polyMesh/sets "meshDiagnostics/$stage/sets"
   fi
+  if command -v python3 >/dev/null; then python3 ../topology19.py . "$stage" || echo "Topology diagnostic unavailable"; else echo "python3 unavailable for topology diagnostic"; fi
+  # Preserve compact native connectivity if runtime parsing cannot complete.
+  if ! grep -q '"available": true' "meshDiagnostics/$stage/topology.json" 2>/dev/null; then
+    mkdir -p "meshDiagnostics/$stage/native"
+    for f in constant/polyMesh/owner constant/polyMesh/neighbour constant/polyMesh/sets/concaveCells processor[0-9]*/constant/polyMesh/cellLevel processor[0-9]*/constant/polyMesh/cellProcAddressing; do
+      if test -f "$f"; then cp --parents "$f" "meshDiagnostics/$stage/native/"; fi
+    done
+  fi
   if test -d postProcessing; then
     # checkMesh writes VTK sets beneath postProcessing. Separate from solver
     # monitors and preserve the exact locations for offline examination.
@@ -92,6 +100,16 @@ if [[ "$RUN" == steady17-core-* ]]; then
   cp constant/polyMesh/boundary coreBoundary
   # Keep the complete decomposed snapped mesh, including cell/point levels.
   tar -cf core-ranks.tar processor[0-9]*
+elif [[ "$RUN" == steady17-tetra-* ]]; then
+  command -v gmshToFoam
+  surfaceCheck -checkSelfIntersection constant/triSurface/assembly.stl > log.surfaceCheck 2>&1
+  grep -q "Surface is closed" log.surfaceCheck
+  grep -q "Surface is not self-intersecting" log.surfaceCheck
+  gmshToFoam alternative.msh > log.gmshToFoam 2>&1
+  # Conversion only; no CFD or wall-layer qualification on the tetrahedral pilot.
+  checkMesh -allTopology -allGeometry -writeSets vtk > log.tetraCheck 2>&1
+  grep -q "Mesh OK." log.tetraCheck
+  ! grep -Eq "Failed [1-9][0-9]* mesh checks?" log.tetraCheck
 elif [[ "$RUN" == steady17-layers-* ]]; then
   test -f core-ranks.tar
   rm -rf meshDiagnostics/layers

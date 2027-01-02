@@ -1,36 +1,25 @@
-# Adaptive18 public benchmark concavity recovery
+# Adaptive19: spatially diagnosed topology recovery
 
-The preceding commissioning job produced two reconstructed cores (~717k cells).
-Both passed the conventional geometric checks but failed full checkMesh
-with 41,665 and 41,634 concave cells respectively (~5.8%). No layers or
-solver results were accepted. The source of those cells was not yet located.
+Study 53245908107 showed 50,333/53,171/50,330 concave cells before snapping and
+34,202/34,963/33,793 after snapping. VTK diagnostic polygon analysis found 100%
+axis alignment before snapping, 12.66–13.15% non-quadrilateral polygons, and
+92.42–93.14% of face centroids in the longitudinal body region [-1.2,1.2] m.
+These are diagnostic faces, not independent cell counts. This supports but does
+not prove octree transition causation; the prior exports lack full addressing.
 
-This experiment preserves the public fixed-body test geometry and flow
-conditions, existing clearance checks, wall resolution and hard mesh gates.
-It separates castellation from snapping and retains strict mesh diagnostics,
-including the cell/face sets and VTK exports where written by checkMesh.
-The intermediate basic check must pass; an intermediate strict failure is
-allowed to proceed to snapping only if concavity is the sole reported failure.
-The snapped mesh and final layered mesh must pass the full strict checks.
+New topology19 audit associates reconstructed defective-cell labels with
+rank-resolved cellLevel/cellProcAddressing and reconstructed owner/neighbour
+adjacency. It explicitly reports unavailable evidence if fields cannot be read.
+Two new recipes double background resolution uniformly and reduce all octree
+levels by one, preserving specified physical hull/appendage/wake/gap spacing.
+They use different transition widths and snapping methods. The strict core and
+layer quality gates are unchanged. The rudder-safe trial uses ten requested
+layers and smaller growth, more smoothing and restricted thickness limits;
+achieved coverage remains mandatory. A failed commissioning launches an
+independent Gmsh conforming tetrahedral topology pilot using the same solids
+and farfield. This is deliberately not a prism-resolved CFD benchmark.
 
-Three bounded recipes test smoother level transitions (5–6 cells rather
-than 3), reduced snap attraction, longer smoothing/solve iterations, and
-consistent sharp-edge refinement at the requested local surface level instead
-of an extra edge-only refinement spike. One fallback uses implicit feature
-snapping; the gentler explicit recipe widens near-surface bands and existing
-clearance-based boxes without changing the solids. These are proposed
-corrections, not evidence of a converged mesh. All three preserve budgets.
-
-Stage-local JSON records identify whether concavity was present before or
-after snapping and after layer addition. Each rejected attempt retains
-diagnostic logs and available spatial sets. Adaptive extrusion separately
-budgets and retries layers on a qualified snapped core. A commissioning
-success unlocks the remaining eight mesh jobs. Qualified meshes alone
-reach the checkpointed steady solver; comparison rejects mixed recipes,
-unresolved walls, non-converged cases and inconsistent wake evidence.
-
-The workflow is intentionally bounded by runner and cell budgets. A failed
-commissioning or convergence review requires a subsequent qualified study;
-no result can be called mesh independent on this basis alone. Existing
-transient time-step studies are unaffected. Full automatic arbitrary geometry
-repair and feedback-driven field AMR remain unverified.
+Continuation jobs may only skip resuming a checkpoint if identity, completion,
+mesh, wall treatment and convergence evidence all match an accepted final
+result. Missing/invalid checkpoints without such evidence fail. Historical
+workflow executions remain unchanged. No unqualified loads are published.

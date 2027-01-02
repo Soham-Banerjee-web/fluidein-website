@@ -10,10 +10,12 @@ CAP=flow16.CAP
 ROLES={'hull':(14,1.23,0.45),'part_rudder':(12,1.25,0.45),'part_elevator':(12,1.25,0.45),
        'part_aileron_port':(10,1.28,0.45),'part_aileron_starboard':(10,1.28,0.45)}
 MIN_LAYERS=10
-FAMILY='adaptive18'
+FAMILY='adaptive19'
 # Recipes retain the same requested wall and wake levels, with different
 # transition widths and snap strategies. Never relax quality tolerances.
 POLICIES={
+    'aligned-double':dict(transition=3,smooth=8,tolerance=1.5,solve=100,relax=12,feature=20,explicit=True,band=1.0,cap=.72,base=2),
+    'aligned-buffer':dict(transition=5,smooth=10,tolerance=1.25,solve=120,relax=14,feature=20,explicit=False,band=1.0,cap=.75,base=2),
     'smooth-edge':dict(transition=5,smooth=8,tolerance=1.5,solve=100,relax=12,feature=20,explicit=True,band=1.0,cap=.65),
     'gentle-edge':dict(transition=6,smooth=12,tolerance=1.0,solve=140,relax=16,feature=30,explicit=True,band=1.25,cap=.70),
     'implicit-safe':dict(transition=5,smooth=10,tolerance=1.25,solve=120,relax=14,feature=20,explicit=False,band=1.0,cap=.65),
@@ -48,6 +50,30 @@ def prepare(case,flow,grid,policy):
     s=set_entry(s,'maxGlobalCells',core_cap)
     s=set_entry(s,'maxLocalCells',math.ceil(core_cap/3))
     s=set_entry(s,'nCellsBetweenLevels',cfg['transition'])
+    # Double uniform background counts, reducing every octree level by one.
+    # The physical surface, clearance and wake spacings remain unchanged.
+    if cfg.get('base',1)==2:
+        block=case/'system/blockMeshDict'
+        t,n=re.subn(r'(hex\s*\([^)]*\)\s*\()(\d+)\s+(\d+)\s+(\d+)(\))',
+                    lambda v:v[1]+' '.join(str(2*int(v[i])) for i in (2,3,4))+v[5],block.read_text())
+        seg.need(n==1,'Expected single uniform background block')
+        block.write_text(t)
+        # All level declarations are strict known patterns: surface pairs
+        # and distance/inside region pairs. Features are generated below.
+        s,n=re.subn(r'\blevel \((\d+) (\d+)\)',lambda v:'level ('+str(int(v[1])-1)+' '+str(int(v[2])-1)+')',s)
+        seg.need(n==len(mesh['patchTargets']),'Surface level count mismatch')
+        def reduce_region(v):
+            pairs=re.findall(r'\(([^()]+)\)',v[1])
+            seg.need(bool(pairs),'Invalid refinement region')
+            return 'levels ('+' '.join('('+p.split()[0]+' '+str(int(p.split()[1])-1)+')' for p in pairs)+');'
+        s=re.sub(r'levels \((.*?)\);',reduce_region,s)
+        for q in mesh['patchTargets'].values():q['level']-=1
+        for gap in mesh.get('gapStudy',{}).get('checks',[]):
+            if 'level' in gap:gap['level']-=1
+        mesh['surfaceLevel']-=1;mesh['wakeLevel']-=1;mesh['baseCells']*=8
+        seg.need(mesh['baseCells']<core_cap,'Background exceeds core budget')
+        mesh['backgroundScale']=2
+    else:mesh['backgroundScale']=1
     # Widen local transition collars next to the actual surfaces and narrow
     # clearances, not the global domain. Maintain nominal resolution levels.
     for patch in mesh['patchTargets']:
@@ -90,7 +116,7 @@ def prepare(case,flow,grid,policy):
     mesh.update(cellLimit=CAP[grid],coreBudget=core_cap,meshFamily=FAMILY,corePolicy=policy,
                 featureRefinement={p:mesh['patchTargets'][p]['level'] for p in fins} if cfg['explicit'] else {},
                 snapPolicy=cfg)
-    m.update(meshFamily=FAMILY,retryProfile=policy,numerics='adaptive18: projected initial velocity; steady SST; bounded upwind; unscaled GAMG')
+    m.update(meshFamily=FAMILY,retryProfile=policy,numerics='adaptive19: projected initial velocity; steady SST; bounded upwind; unscaled GAMG')
     save(case/'condition.json',m)
     print('ADAPT17 PLAN',flow,grid,policy,'core cap',core_cap,'final cap',CAP[grid])
 def diagnostic(case):
@@ -125,7 +151,7 @@ def patch_faces(boundary,patches):
         seg.need(counts[p]>=20,'Underresolved wall '+p)
     return counts
 def layer_plan(meta,core,faces,variant,feedback=None):
-    seg.need(variant in ('balanced','edge-safe'),'Unknown layer variant')
+    seg.need(variant in ('balanced','edge-safe','rudder-safe'),'Unknown layer variant')
     mesh=meta['mesh'];base=mesh['wallPlan13'];cap=mesh['cellLimit']
     seg.need(set(faces)==set(base['patches'])==set(ROLES),'Unsupported/missing patches')
     seg.need(core>0 and core<cap and all(type(x) is int and x>0 for x in faces.values()),'Invalid core measurements')
@@ -142,6 +168,8 @@ def layer_plan(meta,core,faces,variant,feedback=None):
         wanted,growth,target=ROLES[p]
         if variant=='edge-safe' and p!='hull':
             wanted=10;growth=1.28;target=.60
+        if variant=='rudder-safe' and p!='hull':
+            wanted=10;growth=1.15 if p=='part_rudder' else 1.22;target=.45
         if feedback is not None:
             row=feedback['patches'][p];h=row['suggestedFirstLayerM']
             seg.need(math.isfinite(h) and h>0,'Invalid measured feedback')
@@ -191,6 +219,12 @@ def configure_layers(case,variant):
         s=set_entry(s,'nSmoothThickness',8)
         s=set_entry(s,'nSmoothNormals',12)
         s=set_entry(s,'featureAngle',100)
+    if variant=='rudder-safe':
+        for key,val in [('nSmoothSurfaceNormals',8),('nSmoothNormals',15),
+                        ('nSmoothThickness',12),('featureAngle',105),
+                        ('maxFaceThicknessRatio',.5),('maxThicknessToMedialRatio',.3),
+                        ('nLayerIter',160)]:
+            s=set_entry(s,key,val)
     f.write_text(s)
     save(case/'condition.json',m);save(case/'adaptiveBudget.json',p)
     print('ADAPT17 BUDGET',p)

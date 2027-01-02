@@ -35,7 +35,7 @@ class Adaptive(unittest.TestCase):
                 (p/'system/snappyCoreDict').write_text(text)
                 (p/'coreBoundary').write_text('\n'.join(k+' { type wall; nFaces 20000; }' for k in a.ROLES))
                 (p/'log.coreCheck').write_text('Number of regions: 1\ncells: 2000000\nMesh non-orthogonality Max: 60 average: 8\nMax skewness = 3\nMesh OK.\n')
-                a.configure_layers(p,'edge-safe')
+                a.configure_layers(p,'rudder-safe')
                 out=(p/'system/snappyHexMeshDict').read_text()
                 self.assertIn('castellatedMesh false;',out);self.assertIn('snap false;',out)
                 self.assertIn('addLayers true;',out);self.assertIn('firstLayerThickness',out)

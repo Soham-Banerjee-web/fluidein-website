@@ -1,4 +1,4 @@
-name: Flusim adaptive CFD concavity recovery and qualification
+name: Flusim adaptive CFD topology diagnosis and qualification
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -16,9 +16,10 @@ jobs:
           persist-credentials: false
       - working-directory: flusim/benchmark
         run: |
-          python3 -m py_compile adaptive17.py flow16.py segment13.py compare_flow15.py
+          python3 -m py_compile adaptive17.py flow16.py segment13.py compare_flow15.py topology19.py tetra19.py checkpoint19.py
           for f in adaptive17.sh flow16.sh docker13.sh run13.sh; do bash -n "$f"; done
           python3 -B test_adaptive17.py
+          python3 -B test_topology19.py
           python3 -B test_recovery16.py
           python3 -B test_compare_flow15.py
   commissioning:
@@ -42,10 +43,10 @@ jobs:
         run: |
           set -eo pipefail
           mkdir -p rejected
-          for policy in smooth-edge gentle-edge implicit-safe; do
+          for policy in aligned-double aligned-buffer; do
             python3 -B adaptive17.py make "$policy"
             if RUN="steady17-core-$FLOW-$GRID" bash docker13.sh; then
-              for variant in balanced edge-safe; do
+              for variant in rudder-safe balanced edge-safe; do
                 if python3 -B adaptive17.py layers "$variant" &&
                    RUN="steady17-layers-$FLOW-$GRID" bash docker13.sh &&
                    python3 -B adaptive17.py gate; then
@@ -97,6 +98,44 @@ jobs:
             flusim/benchmark/sweepCase/log.*
             flusim/benchmark/sweepCase/system/
             flusim/benchmark/sweepCase/meshDiagnostics/
+  alternative-tetra:
+    needs: [checks, commissioning]
+    if: always() && needs.checks.result == 'success' && needs.commissioning.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      FLOW: tow-15
+      GRID: standard
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Install independent conforming tetrahedral mesher
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libglu1-mesa
+          python3 -m venv .gmsh-venv
+          .gmsh-venv/bin/pip install gmsh==4.14.1
+      - name: Generate and qualify tetrahedral topology only
+        run: |
+          python3 -B adaptive17.py make aligned-double
+          timeout 2400 .gmsh-venv/bin/python tetra19.py sweepCase > sweepCase/log.tetraGenerate 2>&1
+          RUN=steady17-tetra-tow-15-standard bash docker13.sh
+          python3 -B tetra19.py sweepCase check
+          echo "Conforming tetrahedral topology passed; no wall-layer or CFD qualification"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tetra-pilot-evidence
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/tetraPilot.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/postProcessing/
   mesh:
     needs: [checks, commissioning]
     runs-on: ubuntu-24.04
@@ -125,10 +164,10 @@ jobs:
         run: |
           set -eo pipefail
           mkdir -p rejected
-          for policy in smooth-edge gentle-edge implicit-safe; do
+          for policy in aligned-double aligned-buffer; do
             python3 -B adaptive17.py make "$policy"
             if RUN="steady17-core-$FLOW-$GRID" bash docker13.sh; then
-              for variant in balanced edge-safe; do
+              for variant in rudder-safe balanced edge-safe; do
                 if python3 -B adaptive17.py layers "$variant" &&
                    RUN="steady17-layers-$FLOW-$GRID" bash docker13.sh &&
                    python3 -B adaptive17.py gate; then
@@ -288,7 +327,7 @@ jobs:
       - name: Require accepted finished case when no checkpoint exists
         if: steps.restore.outcome != 'success'
         run: |
-          python3 -c 'import json,pathlib; p=list(pathlib.Path("complete-proof").rglob("point.json")); assert len(p)==1 and json.load(p[0].open())["passed"], "No accepted completed result"; print("Previously finished and accepted; no new CFD started")'
+          python3 -B checkpoint19.py complete-proof
       - name: Restore qualified mesh or verified checkpoint
         if: steps.restore.outcome == 'success'
         run: |
@@ -369,7 +408,7 @@ jobs:
       - name: Require accepted finished case when no checkpoint exists
         if: steps.restore.outcome != 'success'
         run: |
-          python3 -c 'import json,pathlib; p=list(pathlib.Path("complete-proof").rglob("point.json")); assert len(p)==1 and json.load(p[0].open())["passed"], "No accepted completed result"; print("Previously finished and accepted; no new CFD started")'
+          python3 -B checkpoint19.py complete-proof
       - name: Restore qualified mesh or verified checkpoint
         if: steps.restore.outcome == 'success'
         run: |
