@@ -1,7 +1,6 @@
 #!/bin/bash
-set -eo pipefail
 source /usr/lib/openfoam/openfoam2606/etc/bashrc
-set -eo pipefail
+set -exo pipefail
 export DEBIAN_FRONTEND=noninteractive
 mkdir -p /study/native29
 exec > >(tee /study/native29/driver.log) 2>&1
@@ -36,3 +35,4 @@ grep -Eiq 'interpolated[[:space:]]*:[[:space:]]*[1-9]' "$log"
 test "$(grep -c '^Time = ' "$log")" -ge 2
 if grep -Eiq 'FOAM FATAL|orphan(s| cells)?[[:space:]]*:[[:space:]]*[1-9]|(^|[[:space:]])(nan|inf)([[:space:]]|$)' "$log"; then exit 1; fi
 printf '{"nativeSmokePassed":true,"vehicleQualified":false,"scope":"OpenFOAM twoSimpleRotors solver and interpolation smoke test"}\n' >/study/native29/overset29.json
+

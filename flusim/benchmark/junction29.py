@@ -6,8 +6,13 @@ from conforming20 import msh
 def rays(path):
     p,f,_=surface20.read(path);p=np.array(p);tri=p[np.array(f)]
     center=(p.min(0)+p.max(0))/2
-    a=tri[:,0]-center;b=tri[:,1]-tri[:,0];c=tri[:,2]-tri[:,0];q=np.cross(-a,b);num=np.sum(c*q,axis=1)
+    mid=center.copy();axes=np.ptp(p,axis=0)*.5
+    b=tri[:,1]-tri[:,0];c=tri[:,2]-tri[:,0];
     def hit(point):
+        ratio=.91
+        center=mid+np.clip((point-mid)/axes,-1.,1.)*axes*(1-(min(axes)/axes)**2)*ratio
+        if np.linalg.norm((center-mid)/axes)>.95:center=mid+(center-mid)*.95/np.linalg.norm((center-mid)/axes)
+        a=tri[:,0]-center;q=np.cross(-a,b);num=np.sum(c*q,axis=1)
         d=point-center;h=np.cross(d,c);det=np.sum(b*h,axis=1);inv=np.divide(1.,det,out=np.zeros_like(det),where=abs(det)>1e-18)
         u=np.sum(-a*h,axis=1)*inv;v=(q@d)*inv;t=num*inv
         x=t[(u>=-1e-8)&(v>=-1e-8)&(u+v<=1+1e-8)&(t>0)]
@@ -78,7 +83,9 @@ def generate(case,n):
     ok=bool(elliptic23.positive(p,h));audit=dict(sharedQuads=len(links),cells=len(h),wallSamples=samples,positiveCorners=ok,scope='two-body local block experiment, outer surfaces are artificial; no flow authorisation')
     (case/'junction29.json').write_text(json.dumps(audit,indent=2))
     if not ok:raise ValueError('Invalid corner Jacobian')
-    pts,q=elliptic23.smooth(pts,elems,iters=4);audit['smoothing']=q
+    pts,q=elliptic23.smooth(pts,elems,iters=12);audit['smoothing']=q
+    import relax29
+    pts,audit['relaxation']=relax29.improve(pts,elems)
     audit['separatorPoint']=o.tolist();audit['separatorNormal']=normal.tolist()
     audit['volumeCheck']=screen(pts,elems)
     (case/'junction29.json').write_text(json.dumps(audit,indent=2))
