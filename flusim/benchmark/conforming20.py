@@ -130,16 +130,19 @@ def generate(case,mode,grid):
     poly(case/'plc.poly',p,faces,holes)
     dump(case/'geometry20.json',rows)
     # -Y on hybrid preserves every prism/tetra interface node and triangle.
-    opts='-pq1.4/10a'+str(limit)+'S1500000'+('Y' if mode=='hybrid' else '')
-    if os.environ.get('MESH25_NOOPT')=='1':opts+='O0/0/0'
-    if os.environ.get('MESH26_DOUBLEY')=='1' and mode=='hybrid':opts+='Y'
+    opts=['-p','-q1.4/10','-a'+str(limit),'-S1500000']
+    if mode=='hybrid':opts.append('-YY' if os.environ.get('MESH26_DOUBLEY')=='1' else '-Y')
+    if os.environ.get('MESH25_NOOPT')=='1':opts.append('-O0/0')
     backend=os.environ.get('MESH24_BACKEND','tetgen')
     dump(case/'mesher25.json',dict(backend=backend,tetgenOptions=opts,metricEnabled=os.environ.get('MESH25_METRIC')=='1',internalOptimizationDisabled=os.environ.get('MESH25_NOOPT')=='1'))
     if backend=='gmsh':
         import interface24
         pts,tet,boundary=interface24.generate(case,p,faces,limit)
     elif backend=='tetgen':
-        subprocess.run([os.environ.get('MESH24_TETGEN','tetgen'),opts,'plc.poly'],cwd=case,check=True,timeout=1800)
+        with (case/'log.tetgen27').open('w') as log:
+            rc=subprocess.run([os.environ.get('MESH24_TETGEN','tetgen'),*opts,'plc.poly'],cwd=case,stdout=log,stderr=subprocess.STDOUT,timeout=1800)
+        need(rc.returncode==0,'TetGen returned '+str(rc.returncode)+'; inspect log.tetgen27')
+        need('Unknown switch' not in (case/'log.tetgen27').read_text(errors='replace'),'TetGen rejected a switch')
         pts,tet,boundary=readmesh(case)
     else:raise ValueError('Unknown constrained backend')
     dump(case/'interface24.json',dict(backend=backend,coreTetrahedra=len(tet),scope='core generated; exact interface and imported gates still required'))
@@ -153,6 +156,9 @@ def generate(case,mode,grid):
                 raise
             dump(case/'interface26.json',ia)
             dump(case/'geometry20.json',rows)
+        import topology27
+        declared=[(tuple(i+1 for i in f),m) for f,m in faces]
+        tet,boundary=topology27.reconcile(pts,tet,boundary,declared,case/'topology27.json')
         import cavity26
         pts,tet,ca=cavity26.repair(pts,tet,boundary)
         dump(case/'cavity26.json',ca)
@@ -184,6 +190,8 @@ def generate(case,mode,grid):
         if good:pts=proposed
         tr.update(accepted=good,coreProxyBefore=base,coreProxyAfter=trial)
         dump(case/'transition25.json',tr)
+    if os.environ.get('MESH26_REPAIR')=='1':
+        tet,boundary=topology27.reconcile(pts,tet,boundary,declared,case/'topology27-final.json')
     names={1:(2,'inlet'),2:(2,'outlet'),3:(2,'farField'),100:(3,'fluid')}
     names.update({marker:(2,name) for name,(marker,*_) in shells.items()})
     elems=[]
@@ -270,4 +278,6 @@ if __name__=='__main__':
     elif action=='patch':patch(case)
     elif action=='seal':seal(case)
     else:raise ValueError(action)
+
+
 

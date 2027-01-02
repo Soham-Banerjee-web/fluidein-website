@@ -52,21 +52,24 @@ def repair(points,tets,boundary,max_repairs=256):
             newv.append(abs(vol))
         if not np.isclose(sum(newv),old,rtol=1e-8,atol=1e-22):return None
         return center,oriented
+    blocked=set()
     for _ in range(max_repairs):
         if not badids:break
-        seed=min(badids);chosen=None;cavity={seed}
-        for rings in range(1,4):
+        available=badids-blocked
+        if not available:break
+        seed=min(available);chosen=None;cavity={seed}
+        for rings in range(1,5):
             cavity|={k for i in list(cavity) for f in faces(ts[i]) for k in incidence[f]}
-            if len(cavity)>180:break
+            if len(cavity)>256:break
             chosen=attempt(cavity)
             if chosen:break
         if not chosen:
-            audit['rejectedCavities']+=1;break
+            audit['rejectedCavities']+=1;blocked.add(seed);continue
         center,fs=chosen;p[newnode]=center
         for i in cavity:
             for f in faces(ts[i]):incidence[f].discard(i)
             del ts[i]
-        badids-=cavity
+        badids-=cavity;blocked.clear()
         for f in fs:
             t=tuple(f)+(newnode,)
             if surface20.volume(*(p[i] for i in t))<0:t=(t[0],t[2],t[1],t[3])
@@ -78,3 +81,4 @@ def repair(points,tets,boundary,max_repairs=256):
     active={f:a for f,a in incidence.items() if a}
     audit['boundaryPreserved']=(all(len(a)<=2 for a in active.values()) and {f for f,a in active.items() if len(a)==1}==locked)
     return p,list(ts.values()),audit
+

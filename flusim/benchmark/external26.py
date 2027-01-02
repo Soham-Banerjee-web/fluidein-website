@@ -58,9 +58,13 @@ def prepare(case,kind,level,alpha,mode,ref,grid=None):
         dist=np.linalg.norm(P[:,wake+2:ni-wake-2]-P[0,wake+2:ni-wake-2],axis=-1).mean(axis=1)
         j=int(np.argmin(np.abs(dist[1:]-target)))+1
         P=np.concatenate([P[:1],P[j:]],axis=0)
+        # Smooth radial compression only beyond 15 chords; preserve near-field coordinates.
+        origin=np.array([.5,0.]);D=P-origin;R=np.linalg.norm(D,axis=-1);outer=R>15
+        Rnew=R.copy();Rnew[outer]=15+15*np.log1p((R[outer]-15)/15)
+        P=origin+D*(Rnew/np.maximum(R,1e-30))[...,None]
         wall={((0,i),(0,i+1)) for i in range(wake,ni-1-wake)}
     else:
-        nx=160 if level=='standard' else 320;ny=48 if level=='standard' else 72
+        nx=320 if level=='standard' else 640;ny=64 if level=='standard' else 96
         x=np.linspace(0,1,nx+1);first=2*30*nu/.04
         lo,hi=1.,2.
         for _ in range(50):
@@ -90,7 +94,7 @@ functions {{
     fld('k','[0 2 -2 0 0 0 0]',.000015,'type kqRWallFunction; value uniform .000015;')
     fld('omega','[0 0 -1 0 0 0 0]',1.,'type omegaWallFunction; value uniform 1;')
     fld('nut','[0 2 -1 0 0 0 0]',nu,'type nutUSpaldingWallFunction; value uniform 0;' if mode=='spalding' else 'type nutkWallFunction; value uniform 0;')
-    (case/'external26.json').write_text(json.dumps(dict(kind=kind,grid=level,alpha=alpha,mode=mode,nu=nu,reference=str(ref.resolve()),referenceSHA256=hashlib.sha256(ref.read_bytes()).hexdigest(),patchFaceCounts=counts,productionEnabled=False,scope='incompressible external flow benchmark; airfoil is not a submerged experimental hydrofoil'),indent=2))
+    (case/'external26.json').write_text(json.dumps(dict(kind=kind,grid=level,alpha=alpha,mode=mode,nu=nu,reference=str(ref.resolve()),referenceSHA256=hashlib.sha256(ref.read_bytes()).hexdigest(),patchFaceCounts=counts,productionEnabled=False,domainConditioning='plate tangential/core refinement; foil outer coordinates compressed beyond 15 chords, domain sensitivity not established',scope='incompressible external flow benchmark; airfoil is not a submerged experimental hydrofoil'),indent=2))
 def patch(case):
     p=case/'constant/polyMesh/boundary';s=p.read_text()
     for name,typ in [('wall','wall'),('frontBack','empty')]:
@@ -124,3 +128,4 @@ if __name__=='__main__':
     if mode=='prepare':prepare(p,sys.argv[3],sys.argv[4],float(sys.argv[5]),sys.argv[6],Path(sys.argv[7]),Path(sys.argv[8]) if len(sys.argv)>8 else None)
     elif mode=='patch':patch(p)
     else:report(p)
+

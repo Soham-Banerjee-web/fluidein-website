@@ -9,6 +9,7 @@ def prepare(case,ref,yplus,mode):
     n=max(2,int(.77/first));n=min(n,32)
     if n*first>=1:n=max(2,int(.95/first))
     if os.environ.get("MESH26_CHANNEL_REFINE")=="1":n=min(n+2,max(2,int(.95/first)))
+    if os.environ.get("MESH27_CHANNEL_REFINE")=="1":n=min(n+4,max(2,int(.98/first)))
     lo,hi=1.,4.
     for _ in range(50):
         g=(lo+hi)/2
@@ -61,3 +62,4 @@ def report(case):
 if __name__=='__main__':
     if sys.argv[1]=='prepare':prepare(Path(sys.argv[2]),Path(sys.argv[3]),float(sys.argv[4]),sys.argv[5])
     else:report(Path(sys.argv[2]))
+

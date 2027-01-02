@@ -1,4 +1,4 @@
-name: Flusim Adaptive26 cavity reconstruction and external wall validation
+name: Flusim Adaptive27 cavity reconstruction and external wall validation
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -18,11 +18,12 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
-          python3 -m py_compile cavity26.py interface26.py external26.py fixed26.py gate26.py conforming20.py
+          python3 -m py_compile topology27.py cavity26.py interface26.py external26.py fixed26.py gate27.py conforming20.py
           bash -n adaptive17.sh
           python3 -B test_adaptive24.py
           python3 -B test_adaptive25.py
           python3 -B test_adaptive26.py
+          python3 -B test_adaptive27.py
   fixed-fixtures:
     needs: checks
     runs-on: ubuntu-24.04
@@ -67,7 +68,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive26-fixed-${{ matrix.topology }}-${{ matrix.shape }}-${{ matrix.panels }}
+          name: adaptive27-fixed-${{ matrix.topology }}-${{ matrix.shape }}-${{ matrix.panels }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
@@ -105,7 +106,8 @@ jobs:
           else
             git clone https://github.com/libigl/tetgen.git /tmp/tetgen26
             git -C /tmp/tetgen26 checkout --detach 4f3bfba3997f20aa1f96cfaff604313a8c2c85b6
-            g++ -O2 /tmp/tetgen26/tetgen.cxx /tmp/tetgen26/predicates.cxx -o /tmp/tetgen160
+            g++ -O0 -c /tmp/tetgen26/predicates.cxx -o /tmp/predicates27.o
+              g++ -O2 /tmp/tetgen26/tetgen.cxx /tmp/predicates27.o -o /tmp/tetgen160
           fi
       - name: Original foil PLC and boundary-preserving degenerate cavity reconstruction
         run: |
@@ -125,7 +127,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive26-interface-${{ matrix.backend }}
+          name: adaptive27-interface-${{ matrix.backend }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
@@ -133,6 +135,58 @@ jobs:
             flusim/benchmark/sweepCase/0/cellDeterminant
             flusim/benchmark/sweepCase/constant/polyMesh/sets/
             flusim/benchmark/sweepCase/meshCheckSets/
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: adaptive27-raw-interface-${{ matrix.backend }}
+          retention-days: 3
+          path: |
+            flusim/benchmark/sweepCase/plc.poly
+            flusim/benchmark/sweepCase/plc.1.node
+            flusim/benchmark/sweepCase/plc.1.ele
+            flusim/benchmark/sweepCase/plc.1.face
+  structured-hull:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        panels: [24,32,48]
+    defaults:
+      run:
+        working-directory: flusim/benchmark
+    env:
+      FLOW: tow-15
+      GRID: standard
+      PANELS: ${{ matrix.panels }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: flusim/benchmark
+          persist-credentials: false
+      - name: Structured O-grid on actual streamlined hull
+        run: |
+          python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
+          python3 -B adaptive17.py make aligned-double
+          python3 -c 'from pathlib import Path; import os,structured23; structured23.generate(Path("sweepCase"),int(os.environ["PANELS"]),24)'
+          RUN=steady17-import20-structured24 bash docker13.sh
+          python3 -B conforming20.py patch sweepCase
+          RUN=steady17-check24-structured bash docker13.sh
+      - name: Record independent determinant diagnostics
+        if: always()
+        run: if test -d sweepCase; then python3 -B quality24.py sweepCase; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adaptive27-structured-hull-${{ matrix.panels }}
+          retention-days: 7
+          path: |
+            flusim/benchmark/sweepCase/*.json
+            flusim/benchmark/sweepCase/log.*
+            flusim/benchmark/sweepCase/0/cellDeterminant
+            flusim/benchmark/sweepCase/meshCheckSets/
+            flusim/benchmark/sweepCase/constant/polyMesh/sets/
   channel-reruns:
     needs: checks
     runs-on: ubuntu-24.04
@@ -163,14 +217,14 @@ jobs:
           python3 -c 'import numpy' || python3 -m pip install --user --break-system-packages numpy==2.2.6
           curl --fail --retry 3 --location "https://turbulence.oden.utexas.edu/channel2015/data/LM_Channel_${RETAU}_mean_prof.dat" -o dns.dat
           python3 -B wall25.py dns.dat > wall25.json || test -s wall25.json
-          MESH26_CHANNEL_REFINE=1 python3 -B channel25.py prepare sweepCase dns.dat "$YPLUS" "$MODE"
+          MESH27_CHANNEL_REFINE=1 python3 -B channel25.py prepare sweepCase dns.dat "$YPLUS" "$MODE"
           RUN=steady17-channel25 bash docker13.sh
           python3 -B channel25.py report sweepCase
           python3 -c 'import json,os; a=json.load(open("wall25.json")); assert a[0]["wallLawScreen"][os.environ["MODE"]]["passed"]'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive26-channel-${{ matrix.retau }}-${{ matrix.mode }}-${{ matrix.yplus }}
+          name: adaptive27-channel-${{ matrix.retau }}-${{ matrix.mode }}-${{ matrix.yplus }}
           retention-days: 7
           path: |
             flusim/benchmark/wall25.json
@@ -224,13 +278,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive26-external-${{ matrix.kind }}-${{ matrix.grid }}-${{ matrix.alpha }}
+          name: adaptive27-external-${{ matrix.kind }}-${{ matrix.grid }}-${{ matrix.alpha }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/external26.json
             flusim/benchmark/sweepCase/log.*
             flusim/benchmark/sweepCase/postProcessing/forceCoeffs/
             flusim/benchmark/sweepCase/postProcessing/yPlus/
+            flusim/benchmark/sweepCase/0/cellDeterminant
+            flusim/benchmark/sweepCase/constant/polyMesh/sets/
+            flusim/benchmark/sweepCase/postProcessing/
   isolated-review:
     needs: [checks, fixed-fixtures, locked-interface]
     if: always() && needs.checks.result == 'success'
@@ -242,20 +299,20 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: adaptive26-fixed-*
+          pattern: adaptive27-fixed-*
           path: flusim/benchmark/results26
       - uses: actions/download-artifact@v4
         with:
-          pattern: adaptive26-interface-*
+          pattern: adaptive27-interface-*
           path: flusim/benchmark/results26
       - name: Require fixed geometry and exact interface qualification
         working-directory: flusim/benchmark
-        run: python3 -B gate26.py results26 review26.json
+        run: python3 -B gate27.py results26 review27.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive26-review
-          path: flusim/benchmark/review26.json
+          name: adaptive27-review
+          path: flusim/benchmark/review27.json
   commissioning:
     needs: [checks, isolated-review]
     runs-on: ubuntu-24.04
@@ -273,19 +330,20 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: adaptive26-review
+          name: adaptive27-review
           path: flusim/benchmark/review-gate
       - name: Install TetGen
         run: |
           git clone https://github.com/libigl/tetgen.git /tmp/tetgen25
           git -C /tmp/tetgen25 checkout --detach 4f3bfba3997f20aa1f96cfaff604313a8c2c85b6
-          g++ -O2 /tmp/tetgen25/tetgen.cxx /tmp/tetgen25/predicates.cxx -o /tmp/tetgen160
+          g++ -O0 -c /tmp/tetgen25/predicates.cxx -o /tmp/predicates27.o
+          g++ -O2 /tmp/tetgen25/tetgen.cxx /tmp/predicates27.o -o /tmp/tetgen160
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
       - name: Generate, import and qualify conforming prism-tetrahedral mesh
         run: |
           python3 -B adaptive17.py make aligned-double
           python3 -c 'from pathlib import Path; import surface20; surface20.repair(Path("sweepCase"))'
-          backend="$(python3 -c 'import json; q=json.load(open("review-gate/review26.json")); assert q["allowFullMeshCommissioning"]; assert q["selectedBackend"] in ("tetgen-160","tetgen-160-doubleY"); print(q["selectedBackend"])')"
+          backend="$(python3 -c 'import json; q=json.load(open("review-gate/review27.json")); assert q["allowFullMeshCommissioning"]; assert q["selectedBackend"] in ("tetgen-160","tetgen-160-doubleY"); print(q["selectedBackend"])')"
           if [[ "$backend" == tetgen-160-doubleY ]]; then export MESH26_DOUBLEY=1; fi
           MESH26_REPAIR=1 MESH25_METRIC=1 MESH25_NOOPT=1 MESH25_TRANSITION=1 MESH24_TETGEN=/tmp/tetgen160 python3 -B conforming20.py generate sweepCase hybrid "$GRID" > sweepCase/log.hybridGenerate 2>&1
           RUN=steady17-import20-hybrid24 bash docker13.sh
@@ -312,7 +370,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive26-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
+          name: adaptive27-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
@@ -345,19 +403,20 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: adaptive26-review
+          name: adaptive27-review
           path: flusim/benchmark/review-gate
       - name: Install TetGen
         run: |
           git clone https://github.com/libigl/tetgen.git /tmp/tetgen25
           git -C /tmp/tetgen25 checkout --detach 4f3bfba3997f20aa1f96cfaff604313a8c2c85b6
-          g++ -O2 /tmp/tetgen25/tetgen.cxx /tmp/tetgen25/predicates.cxx -o /tmp/tetgen160
+          g++ -O0 -c /tmp/tetgen25/predicates.cxx -o /tmp/predicates27.o
+          g++ -O2 /tmp/tetgen25/tetgen.cxx /tmp/predicates27.o -o /tmp/tetgen160
           python3 -m pip install --user --break-system-packages numpy==2.2.6 scipy==1.15.3
       - name: Generate, import and qualify conforming prism-tetrahedral mesh
         run: |
           python3 -B adaptive17.py make aligned-double
           python3 -c 'from pathlib import Path; import surface20; surface20.repair(Path("sweepCase"))'
-          backend="$(python3 -c 'import json; q=json.load(open("review-gate/review26.json")); assert q["allowFullMeshCommissioning"]; assert q["selectedBackend"] in ("tetgen-160","tetgen-160-doubleY"); print(q["selectedBackend"])')"
+          backend="$(python3 -c 'import json; q=json.load(open("review-gate/review27.json")); assert q["allowFullMeshCommissioning"]; assert q["selectedBackend"] in ("tetgen-160","tetgen-160-doubleY"); print(q["selectedBackend"])')"
           if [[ "$backend" == tetgen-160-doubleY ]]; then export MESH26_DOUBLEY=1; fi
           MESH26_REPAIR=1 MESH25_METRIC=1 MESH25_NOOPT=1 MESH25_TRANSITION=1 MESH24_TETGEN=/tmp/tetgen160 python3 -B conforming20.py generate sweepCase hybrid "$GRID" > sweepCase/log.hybridGenerate 2>&1
           RUN=steady17-import20-hybrid24 bash docker13.sh
@@ -384,7 +443,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive26-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
+          name: adaptive27-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json

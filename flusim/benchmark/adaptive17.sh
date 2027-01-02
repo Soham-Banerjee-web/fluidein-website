@@ -128,7 +128,7 @@ elif [[ "$RUN" == steady17-import20-* ]]; then
 elif [[ "$RUN" == steady17-external26-import ]]; then
   gmshToFoam alternative.msh > log.gmshToFoam 2>&1
 elif [[ "$RUN" == steady17-external26-solve ]]; then
-  checkMesh -allTopology -allGeometry > log.checkMesh 2>&1
+  checkMesh -allTopology -allGeometry -writeSets vtk -writeAllFields > log.checkMesh 2>&1
   grep -q "Mesh OK." log.checkMesh
   ! grep -Eq "Failed [1-9][0-9]* mesh checks?" log.checkMesh
   simpleFoam > log.simpleFoam 2>&1
@@ -179,3 +179,5 @@ else
   echo "Unknown adaptive stage $RUN" >&2
   exit 2
 fi
+
+
