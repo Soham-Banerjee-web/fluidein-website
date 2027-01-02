@@ -29,9 +29,14 @@ def generate(case):
             if nodes:gmsh.model.mesh.addNodes(2,tag,[i+1 for i in nodes],[x for i in nodes for x in pts[i]])
             gmsh.model.mesh.addElementsByType(tag,2,[],[i+1 for f in ff for i in f])
             gmsh.model.setPhysicalName(2,gmsh.model.addPhysicalGroup(2,[tag],m),names[m])
-        volume=gmsh.model.addDiscreteEntity(3,100,list(groups.values()))
+        geo=gmsh.model.geo
+        exterior=geo.addSurfaceLoop([groups[m] for m in (1,2,3)])
+        cavities=[geo.addSurfaceLoop([groups[m]]) for m in groups if m>=4]
+        volume=geo.addVolume([exterior]+cavities,100)
+        geo.synchronize()
         gmsh.model.setPhysicalName(3,gmsh.model.addPhysicalGroup(3,[volume],100),'fluid')
         for k,v in {'Mesh.MeshSizeMin':.006,'Mesh.MeshSizeMax':.38,'Mesh.Algorithm3D':1,'Mesh.Optimize':1,'Mesh.MshFileVersion':2.2,'Mesh.Binary':0,'General.NumThreads':4}.items():gmsh.option.setNumber(k,v)
+        gmsh.option.setNumber('Mesh.MeshOnlyEmpty',1)
         gmsh.model.mesh.generate(3)
         types,tags,_=gmsh.model.mesh.getElements(3,volume)
         counts={int(t):len(v) for t,v in zip(types,tags)}

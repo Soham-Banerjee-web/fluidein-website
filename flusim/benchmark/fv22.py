@@ -1,0 +1,27 @@
+"""Cheap finite-volume proxy diagnostics, not replacement for OpenFOAM."""
+import numpy as np
+
+def evaluate(points,tets):
+    ids=sorted(points);idx={v:i for i,v in enumerate(ids)}
+    p=np.asarray([points[v] for v in ids],float);t=np.asarray([[idx[v] for v in a] for a in tets],np.int64)
+    cell=p[t];cent=cell.mean(1)
+    vol=np.abs(np.einsum('ij,ij->i',np.cross(cell[:,1]-cell[:,0],cell[:,2]-cell[:,0]),cell[:,3]-cell[:,0]))/6
+    f=np.concatenate([np.delete(t,i,axis=1) for i in range(4)],axis=0);f.sort(axis=1)
+    owner=np.tile(np.arange(len(t)),4)
+    order=np.lexsort((f[:,2],f[:,1],f[:,0]));f=f[order];owner=owner[order]
+    same=np.all(f[1:]==f[:-1],axis=1);ix=np.flatnonzero(same)
+    if len(ix) and np.any(np.diff(ix)==1):raise ValueError('Non-manifold internal faces in FV audit')
+    fc=p[f[ix]].mean(1);j=owner[ix];k=owner[ix+1]
+    n=np.cross(p[f[ix,1]]-p[f[ix,0]],p[f[ix,2]]-p[f[ix,0]])
+    d=cent[k]-cent[j];area=np.linalg.norm(n,axis=1)
+    unit=n/np.maximum(area[:,None],1e-100)
+    cosine=np.abs(np.einsum('ij,ij->i',unit,d))/np.maximum(np.linalg.norm(d,axis=1),1e-100)
+    angle=np.degrees(np.arccos(np.clip(cosine,0,1)))
+    da=np.abs(np.einsum('ij,ij->i',unit,fc-cent[j]));db=np.abs(np.einsum('ij,ij->i',unit,fc-cent[k]))
+    w=np.minimum(da,db)/np.maximum(da+db,1e-100)
+    ratio=np.minimum(vol[j],vol[k])/np.maximum(np.maximum(vol[j],vol[k]),1e-100)
+    # Proxy determinant from normalized internal-face directions. Does not
+    # replicate exact OpenFOAM cellDeterminant algorithm.
+    return dict(cells=len(t),internalFaces=len(ix),maxNonOrthogonality=float(angle.max()) if len(angle) else None,
+        facesAbove65=int((angle>65).sum()),facesAbove70=int((angle>70).sum()),lowInterpolationWeight=int((w<.05).sum()),
+        lowVolumeRatio=int((ratio<.01).sum()),scope='tetra core centroid-based proxy; authoritative OpenFOAM check still required')

@@ -43,22 +43,41 @@ def prepare(case,mode,grid):
     levels,limit,n=GRIDS[grid]
     pts,facets=box(job['length'],n);holes=[];shells={};diagnostics={}
     for marker,name in enumerate(names,4):
-        p,f,repair=s.read(tri/(name+'.stl'));p,f=s.subdivide(p,f,levels)
+        p,f,repair=s.read(tri/(name+'.stl'))
+        if mode=='hybrid':
+            import remesh22
+            target=(.022 if name=='hull' else .012)/2**(.5*levels)
+            p,f,r,normal=remesh22.remesh(p,f,target,normals=s.normals(p,f));repair['surfaceRemesh']=r
+        else:p,f=s.subdivide(p,f,levels)
         holes.append(s.seed(p,f))
         q=meta['mesh']['wallPlan13']['patches'][name]
-        first=q['firstLayerM'];growth=1.20
+        first=q['firstLayerM'];growth=1.18
         # Grow progressively into the core rather than ending after ten tiny layers.
         # Keep first height fixed and maintain a quarter-gap clearance budget.
         cap=.25*q['minimumGapM'] if q.get('minimumGapM') else .005
-        target=min(q.get('localCellM',.003)*.35,cap/5)
+        target=min(q.get('localCellM',.003)*.22,cap/7)
         layers=10
-        while layers<32 and first*growth**(layers-1)<target and first*(growth**(layers+1)-1)/(growth-1)<=cap:
+        while layers<18 and first*growth**(layers-1)<target and first*(growth**(layers+1)-1)/(growth-1)<=cap:
             layers+=1
         heights=[0.]
         for k in range(layers):heights.append(heights[-1]+first*growth**k)
         if mode=='tetra':heights=[0.]
         need(heights[-1]<=.25*q['minimumGapM'] if q.get('minimumGapM') else True,'Layer stack consumes clearance')
-        normal=s.normals(p,f) if mode=='hybrid' else [(0.,0.,0.) for _ in p]
+        if mode=='tetra':normal=[(0.,0.,0.) for _ in p]
+        # Verify all candidate prism partitions with a vectorized signed-volume
+        # check, and trim only outer layers if necessary; first height fixed.
+        if mode=='hybrid':
+            import numpy as np
+            pp=np.asarray(p)[np.asarray(f)];nn=np.asarray(normal)[np.asarray(f)]
+            def positive_stack(h):
+                def vol(a,b,c,d):return np.einsum('ij,ij->i',np.cross(b-a,c-a),d-a)/6
+                for h0,h1 in zip(h,h[1:]):
+                    a,b,c=(pp+nn*h0).transpose(1,0,2);A,B,C=(pp+nn*h1).transpose(1,0,2)
+                    if min(vol(a,b,c,A).min(),vol(b,c,A,B).min(),vol(c,A,B,C).min())<=1e-20:return False
+                return True
+            while len(heights)>11 and not positive_stack(heights):heights.pop()
+            need(positive_stack(heights),'Inverted layer on '+name)
+            layers=len(heights)-1
         shell=[s.add(x,s.mul(v,heights[-1])) for x,v in zip(p,normal)]
         off=len(pts);pts+=shell
         facets.extend((tuple(off+i for i in face),marker) for face in f)
@@ -75,12 +94,7 @@ def prepare(case,mode,grid):
             projectedMeanStackM=heights[-1]*sum(projection)/len(projection) if projection else 0.,
             projectedMinFirstLayerM=first*min(projection) if projection else 0.,
             projectedCoverageFraction=sum(x>=.15 for x in projection)/len(projection) if projection else 0.)
-        # Positive signed tetra partitions of every proposed prism.
-        for k in range(len(heights)-1):
-            for face in f:
-                a,b,c=[s.add(p[j],s.mul(normal[j],heights[k])) for j in face]
-                A,B,C=[s.add(p[j],s.mul(normal[j],heights[k+1])) for j in face]
-                need(min(s.volume(a,b,c,A),s.volume(b,c,A,B),s.volume(c,A,B,C))>1e-20,'Inverted layer on '+name)
+    if mode=='hybrid':need(sum(x['faces']*x['layers'] for x in diagnostics.values())<.85*meta['mesh']['cellLimit'],'Prism construction leaves insufficient core-cell budget')
     return meta,pts,facets,holes,shells,diagnostics,limit
 
 def poly(path,pts,facets,holes):
@@ -118,6 +132,12 @@ def generate(case,mode,grid):
     import optimize21
     pts,tet,opt=optimize21.improve(pts,tet,boundary)
     dump(case/'optimization21.json',opt)
+    import construction22
+    import fv22
+    before=fv22.evaluate(pts,tet)
+    pts,tet,repair=construction22.repair_box_corners(pts,tet,boundary)
+    repair['fvProxyBefore']=before;repair['fvProxyAfter']=fv22.evaluate(pts,tet)
+    dump(case/'construction22.json',repair)
     names={1:(2,'inlet'),2:(2,'outlet'),3:(2,'farField'),100:(3,'fluid')}
     names.update({marker:(2,name) for name,(marker,*_) in shells.items()})
     elems=[]

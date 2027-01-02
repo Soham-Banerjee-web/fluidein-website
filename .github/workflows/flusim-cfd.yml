@@ -1,4 +1,4 @@
-name: Flusim Adaptive21 optimized mesh alternatives and qualification
+name: Flusim Adaptive22 construction-first mesh commissioning
 on:
   push:
     branches: [flusim/cfd-validation-09]
@@ -20,10 +20,11 @@ jobs:
       - name: Check code and actual benchmark preprocessing
         run: |
           python3 -c 'import numpy' || python3 -m pip install --user --break-system-packages numpy==2.2.6
-          python3 -m py_compile optimize21.py structured21.py discrete21.py test_adaptive21.py surface20.py conforming20.py structured20.py fixture20.py topology19.py uncertainty20.py temporal20.py study13.py
+          python3 -m py_compile construction22.py remesh22.py fv22.py spatial22.py structured22.py test_adaptive22.py optimize21.py structured21.py discrete21.py test_adaptive21.py surface20.py conforming20.py structured20.py fixture20.py topology19.py uncertainty20.py temporal20.py study13.py
           bash -n adaptive17.sh
           python3 -B test_adaptive20.py
           python3 -B test_adaptive21.py
+          python3 -B test_adaptive22.py
           python3 -B test_topology19.py
           python3 -B test_adaptive17.py
           python3 -B test_recovery16.py
@@ -66,7 +67,7 @@ jobs:
           python3 -B adaptive17.py make aligned-double
           case "$METHOD" in
             structured) python3 -B structured20.py sweepCase ;;
-            structured-hull) python3 -B structured21.py sweepCase ;;
+            structured-hull) python3 -B structured22.py sweepCase ;;
             gmsh-repaired)
               python3 -c 'from pathlib import Path; import surface20; surface20.repair(Path("sweepCase"))'
               timeout 2400 .gmsh-venv/bin/python discrete21.py sweepCase > sweepCase/log.gmshGenerate 2>&1 ;;
@@ -91,10 +92,14 @@ jobs:
             *) python3 -B conforming20.py seal sweepCase ;;
           esac
           echo "Topology pilot only; no hydrodynamic result is qualified by this job"
+      - name: Classify spatial defect evidence
+        if: always()
+        run: |
+          if test -d sweepCase; then python3 -B spatial22.py sweepCase; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive21-pilot-${{ matrix.method }}
+          name: adaptive22-pilot-${{ matrix.method }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
@@ -143,10 +148,14 @@ jobs:
           path: flusim/benchmark/qualified.tar
           retention-days: 7
           compression-level: 1
+      - name: Classify spatial defect evidence
+        if: always()
+        run: |
+          if test -d sweepCase; then python3 -B spatial22.py sweepCase; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive21-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
+          name: adaptive22-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
@@ -204,10 +213,14 @@ jobs:
           path: flusim/benchmark/qualified.tar
           retention-days: 7
           compression-level: 1
+      - name: Classify spatial defect evidence
+        if: always()
+        run: |
+          if test -d sweepCase; then python3 -B spatial22.py sweepCase; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: adaptive21-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
+          name: adaptive22-mesh-evidence-${{ env.FLOW }}-${{ env.GRID }}
           retention-days: 7
           path: |
             flusim/benchmark/sweepCase/*.json
