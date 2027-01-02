@@ -2,7 +2,8 @@
 // It is an additional check, never a replacement for moving-grid momentum.
 {
     const auto& roles36=Stencil::New(mesh).cellTypes();
-    const auto& zone36=mesh.lookupObject<volScalarField>("zoneID");
+    labelList zone36(mesh.nCells(),0);
+    forAll(mesh.cellZones(),j) for(label c:mesh.cellZones()[j]) zone36[c]=j+1;
     const auto& V36=mesh.V();
     const auto& owner36=mesh.faceOwner();
     const auto& nei36=mesh.faceNeighbour();

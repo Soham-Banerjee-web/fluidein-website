@@ -21,7 +21,8 @@
             closure36 = max(closure36, mag(phi.boundaryField()[b][j]+pressureFlux36.boundaryField()[b][j]-phiHbyA.boundaryField()[b][j]));
     // Integrate the actual matrix flux at each independent fringe, oriented
     // out of the calculated cells. No snGrad approximation and no zone cancellation.
-    const auto& z36=mesh.lookupObject<volScalarField>("zoneID");
+    labelList z36(mesh.nCells(),0);
+    forAll(mesh.cellZones(),j) for(label c:mesh.cellZones()[j]) z36[c]=j+1;
     const auto& own36=mesh.faceOwner();
     const auto& nei36=mesh.faceNeighbour();
     const label nz36=1+mesh.cellZones().size();

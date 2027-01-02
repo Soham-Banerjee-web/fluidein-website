@@ -417,7 +417,7 @@ jobs:
           if-no-files-found: error
   instrument36:
     needs: checks
-    if: contains(fromJSON('["build36","suite36"]'), needs.checks.outputs.mode)
+    if: contains(fromJSON('["build36","balance36","suite36"]'), needs.checks.outputs.mode)
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     defaults:
@@ -441,7 +441,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   balance36:
-    needs: checks
+    needs: [checks, instrument36]
     if: needs.checks.outputs.mode == 'balance36'
     runs-on: ubuntu-24.04
     timeout-minutes: 345
@@ -472,7 +472,7 @@ jobs:
         with:
           name: solver36
           github-token: ${{ github.token }}
-          run-id: 53344312664
+          run-id: ${{ github.run_id }}
           path: flusim/benchmark
       - name: Build local commissioning domain and hinge motion
         run: |
