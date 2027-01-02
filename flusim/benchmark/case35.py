@@ -12,7 +12,7 @@ def plan(kind,mode,refine=1):
     require(kind in SETS and mode in ('sweep','flow','probe','map') and refine in (1,2,4),'Unrecognised commissioning case')
     water=mode in ('flow','probe')
     n=32*refine
-    period=.0016 if water else 1.1
+    period=.00128 if water else 1.1
     # Angular rates are limited during the local flow test. Geometry traverses
     # the full range with a separate clock and never generates a force estimate.
     omega=2*math.pi/period

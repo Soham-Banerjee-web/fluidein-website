@@ -48,7 +48,7 @@ jobs:
           replay=re.search(r'\[audit32:(\d+)\]',message)
           poses=re.search(r'\[poses34:(\d+):(\d+)(?::(0|-?0\.092|-?5))?\]',message)
           if '[poses34' in message and not poses:raise ValueError('Use [poses34:standardRun:neutralRun]')
-          mode=('sweeps35' if '[sweeps35]' in message else 'build35' if '[build35]' in message else 'freeze35' if '[freeze35]' in message else 'poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
+          mode=('water35' if '[water35]' in message else 'build35' if '[build35]' in message else 'freeze35' if '[freeze35]' in message else 'poses34' if poses else 'adaptive34' if '[probe34]' in message or '[adaptive34]' in message else 'compare34' if '[compare34]' in message else 'collar34' if '[collar34]' in message else 'trace34' if '[trace34]' in message else 'pairs33' if '[pairs33]' in message else 'band33' if '[band33]' in message else 'surfaces33' if '[surfaces33]' in message else 'weights33' if '[weights33]' in message else 'replay33' if '[replay33]' in message else 'pilots33' if '[pilots33]' in message else 'controls33' if '[controls33]' in message else 'walls33' if '[walls33]' in message else
                 'mesh33' if '[mesh33]' in message else 'gmsh33' if '[gmsh33]' in message else
                 'all33' if '[adaptive33]' in message else 'audit' if '[audit32:' in message else 'test' if '[checks-only]' in message else
                 'overlap' if '[overlap-only]' in message else 'gmsh' if '[gmsh-only]' in message else
@@ -229,9 +229,9 @@ jobs:
             flusim/benchmark/vehicle33/trials/*/status
             flusim/benchmark/vehicle33/trials/*/fvSchemes
           retention-days: 7
-  sweep35:
+  flow35:
     needs: checks
-    if: needs.checks.outputs.mode == 'sweeps35'
+    if: needs.checks.outputs.mode == 'water35'
     runs-on: ubuntu-24.04
     timeout-minutes: 95
     defaults:
@@ -242,13 +242,13 @@ jobs:
       max-parallel: 7
       matrix:
         include:
-          - {part: rudder, stage: sweep, refine: 1}
-          - {part: elevator, stage: sweep, refine: 1}
-          - {part: port, stage: sweep, refine: 1}
-          - {part: starboard, stage: sweep, refine: 1}
-          - {part: aileron, stage: sweep, refine: 1}
-          - {part: combined, stage: sweep, refine: 1}
-          - {part: reversal, stage: sweep, refine: 1}
+          - {part: rudder, stage: flow, refine: 1}
+          - {part: elevator, stage: flow, refine: 1}
+          - {part: port, stage: flow, refine: 1}
+          - {part: starboard, stage: flow, refine: 1}
+          - {part: aileron, stage: flow, refine: 1}
+          - {part: combined, stage: flow, refine: 1}
+          - {part: reversal, stage: flow, refine: 1}
     env:
       MODE35: ${{ matrix.stage }}
       PART35: ${{ matrix.part }}
